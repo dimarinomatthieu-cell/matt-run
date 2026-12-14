@@ -1221,7 +1221,7 @@ function pigSvg(pct, drops = 3, silver = false) {
 const countMs = n => Math.round((Math.min(0.38 * Math.max(n, 1), 3.2) + 0.75) * 1000);
 function vPig() {
   const C = coins(), pg = C.gmax ? C.gold / C.gmax : 0, ps = C.smax ? C.silver / C.smax : 0;
-  let h = `<h2>Salvadanaio</h2>`;
+  let h = `<h2>RunCoin</h2>`;
   h += `<div class="card pigcard">${pigSvg(pg, C.gn || 1)}
     <div class="bal">${coinIco(34)}<b data-count="${C.gold}" data-ms="${countMs(C.gn)}">${C.gold}</b><span>RunCoin d'oro</span></div>
     <div class="bar gold" style="margin-top:12px"><i style="width:${clamp(pg * 100, 0, 100)}%"></i></div>
@@ -1256,7 +1256,7 @@ function coinCheck() {
 }
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 Monete'], ['altro', 'Dieta+']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['altro', 'Dieta+']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }

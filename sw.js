@@ -1,5 +1,5 @@
 /* Service worker: app shell in cache, così l'app si apre anche offline. */
-const CACHE = 'matt-run-v1';
+const CACHE = 'matt-run-v2';
 const SHELL = [
   './', './index.html', './app.js', './style.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
@@ -30,6 +30,7 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req).then(res => {
+        if (!res.ok) return caches.match('./index.html').then(hit => hit || res); // sito giù: usa la copia salvata
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put('./index.html', copy));
         return res;

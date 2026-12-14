@@ -255,3 +255,4 @@ table.coins td.cn{text-align:right;white-space:nowrap;font:700 17px var(--disp);
 .bar.silver i{background:linear-gradient(90deg,#eef1f6,#9aa2b0)}
 table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 .coinpop .sv{display:inline-flex;align-items:center;gap:6px;color:#dfe4ec;margin-left:6px}
+.gear{background:var(--surface);border:1px solid var(--line);border-radius:99px;width:34px;height:34px;font-size:16px;margin-left:8px;display:inline-grid;place-items:center}

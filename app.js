@@ -612,7 +612,8 @@ function tags(d) { const c = dayCoins(d).tot; return (c && !d.off ? `<span class
 function macroLine(m) { return `<div class="stat"><div><b>${esc(m.p)} g</b><span class="small muted">proteine</span></div><div><b>${esc(m.c)} g</b><span class="small muted">carboidrati</span></div><div><b>${esc(m.f)} g</b><span class="small muted">grassi</span></div></div>${m.note ? `<p class="small muted" style="margin-top:6px">${esc(m.note)}</p>` : ''}`; }
 function header() {
   return `<div class="top"><img src="icons/icon-192.png" alt=""><h1>Matt Run</h1><span class="sp"></span>
-    ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-tab="altro">Garmin non collegato</button>`}</div>`;
+    ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-act="detail" data-k="set">Garmin non collegato</button>`}
+    <button class="gear" data-act="detail" data-k="set" aria-label="Impostazioni">⚙️</button></div>`;
 }
 
 function statusChip(date) { return isSkip(date) ? '<span class="chip skip">Saltato</span>' : isDone(date) ? '<span class="chip ok">Fatto ✓</span>' : ''; }
@@ -681,7 +682,7 @@ function vDay(date) {
     h += `<div class="card"><div class="sec">${ico('lift')}<div><h3>${F.name}</h3><div class="small muted">${esc(F.txt)}${d.rest || /dopo la corsa/i.test(F.txt) ? '' : ' · dopo la corsa'}</div></div></div>
       ${F.light ? '<div class="tip">Seduta leggera: fai 2 serie invece di 3' + (/-30|leggera 20/i.test(F.txt) ? ', con carichi ridotti del 30%' : '') + '.</div>' : ''}
       <div class="ex">${T.rows.map(r => `<div class="exr"><div><b>${esc(r[0])}</b><div class="small muted">${esc(F.light ? String(r[1]).replace(/^3 /, '2 ') : r[1])}</div></div><span class="sp">${esc(r[F.col] ?? '')}</span></div>`).join('')}</div>
-      <p class="small muted" style="margin-top:8px">Carichi della fase «${esc(W.phase)}» (colonna «${esc(T.head[F.col] || '')}»). Peso giusto: 2 ripetizioni di riserva all'ultima serie. Modifichi gli esercizi in Dieta+.</p></div>`;
+      <p class="small muted" style="margin-top:8px">Carichi della fase «${esc(W.phase)}» (colonna «${esc(T.head[F.col] || '')}»). Peso giusto: 2 ripetizioni di riserva all'ultima serie.</p></div>`;
   }
   h += `<div class="card"><div class="row" style="margin-top:0">${statusBtns(date)}<button class="btn ghost" data-act="eday" data-w="${L.w}" data-i="${L.i}">Modifica</button></div></div>`;
   return h;
@@ -698,6 +699,7 @@ function change(a, b, fmt, goodUp, unit = '') { if (a == null || b == null) retu
   return `<span class="${good ? 'okt' : 'hott'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}${unit}</span> <span class="muted">in 3 mesi</span>`; }
 function vDetail(k) {
   if (k.startsWith('day:')) return vDay(k.slice(4));
+  if (k === 'set') return vAltro();
   const D = lastDays(91);
   if (k === 'vo2') {
     const g = D.map(d => wv(d, 'vo2')), has = g.some(x => x);
@@ -1065,16 +1067,7 @@ function etext(key) {
 
 function vAltro() {
   const p = S.profile;
-  let h = `<h2>Forza e info</h2>` + garminCard();
-  h += `<details><summary><span class="wk-title">Peso</span><span class="small muted">${S.weights.length ? S.weights[S.weights.length - 1].kg + ' kg' : ''}</span></summary><div class="in">
-    <div class="two"><div><label for="wd">Data</label><input id="wd" type="date" value="${today()}"></div><div><label for="wk">Peso (kg)</label><input id="wk" inputmode="decimal" placeholder="76,5"></div></div>
-    <div class="row"><button class="btn sm" data-act="wadd">Salva peso</button></div>
-    ${weightInfo()}</div></details>`;
-  h += `<details><summary><span class="wk-title">Forza A</span><span class="small muted">martedì</span></summary><div class="in">${etable('forzaA')}${etext('forza')}</div></details>`;
-  h += `<details><summary><span class="wk-title">Forza B</span><span class="small muted">venerdì, leggera</span></summary><div class="in">${etable('forzaB')}</div></details>`;
-  h += `<details><summary><span class="wk-title">Ritmi</span></summary><div class="in">${etable('ritmi')}
-    <label for="pc">Calcolatore: passo (mm:ss)</label><input id="pc" value="${fp(S.goal.sec / S.goal.dist)}"><p id="pcout" style="font:700 22px var(--disp);margin-top:6px"></p></div></details>`;
-  h += `<details><summary><span class="wk-title">Strategia di gara</span></summary><div class="in">${etable('gara')}${etext('gara')}</div></details>`;
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>Impostazioni</h2>` + garminCard();
   h += `<details><summary><span class="wk-title">Profilo e note</span></summary><div class="in">
     <div class="two"><div><label for="pn">Nome</label><input id="pn" value="${esc(p.name)}"></div><div><label for="ptw">Peso obiettivo (kg)</label><input id="ptw" value="${esc(p.targetWeight)}"></div></div>
     <label for="prl">Ultima gara di riferimento</label><input id="prl" value="${esc(p.refLabel)}">
@@ -1253,7 +1246,7 @@ function coinCheck() {
 }
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['altro', 'Altro']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }

@@ -274,3 +274,11 @@ table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 @keyframes conf{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(260px) rotate(540deg);opacity:0}}
 @keyframes bdy{0%,100%{transform:scale(1) rotate(-4deg)}50%{transform:scale(1.12) rotate(4deg)}}
 @media (prefers-reduced-motion:reduce){.confetti,.bdaycard .bdy{animation:none!important}.confetti{display:none}}
+/* calorie */
+.kcalrow{display:flex;align-items:center;gap:16px;margin:4px 0 12px;cursor:pointer}
+.kcalrow .ring{flex:none}
+.kleg{flex:1;display:flex;flex-direction:column;gap:6px}
+.kleg > div:not(.small){display:flex;align-items:center;gap:8px}
+.kleg i{width:12px;height:12px;border-radius:3px;flex:none}
+.kleg span{color:var(--muted);font-size:15px}
+.kleg b{margin-left:auto;font:700 21px var(--disp)}

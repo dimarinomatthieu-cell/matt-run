@@ -72,7 +72,7 @@ function originalPlan() {
 function defaults() {
   return {
     v: 2,
-    profile: {name: 'Matt', birth: '', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:30 al km a 180 bpm'},
+    profile: {name: 'Matt', birth: '', height: '', sex: 'M', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:30 al km a 180 bpm'},
     goal: {dist: 10, sec: 2400, label: '10 km sotto i 40 minuti'},
     plan: originalPlan(),
     tables: {
@@ -88,7 +88,7 @@ function defaults() {
       forza: "Scarico (sett. 4, 8, 12): 2 serie. Penultima settimana: 2 serie con carichi -30%. Settimana della gara: niente forza. Peso giusto: 2 ripetizioni di riserva all'ultima serie. Mai gambe pesanti nei 2 giorni prima di una gara o di un test.",
       note: "Punto di partenza: mezza in 1:27, soglia 4:30 al km a 180 bpm, test recente sui 10 km a 4:56 al km. Il motore c'è: il lavoro è ricostruire la velocità e alzare la soglia verso 4:05-4:10.\nScarichi alle settimane 4, 8 e 12. Test dei 5 km nella 12: se esce intorno a 19:30, il 40 minuti è alla portata.\nSe un dolore peggiora, salta la seduta. Scheda indicativa: non sostituisce un allenatore o un medico dello sport."
     },
-    runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, thr: null, thrHist: {},
+    runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, daycal: {}, thr: null, thrHist: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: [],
     seenCoins: null
@@ -211,7 +211,7 @@ async function icuSync(manual) {
     // sempre da 10 settimane prima dell'inizio della scheda: prende anche le corse arrivate in ritardo su Intervals.icu
     const o1 = addD(S.plan.start, -70), o2 = addD(today(), -100), oldest = o1 < o2 ? o1 : o2;
     const list = await icuFetch(`/athlete/${icuAth()}/activities?oldest=${oldest}&newest=${addD(today(), 1)}`);
-    let added = 0, thr = null; const dl = {}, actVo2 = {}, thrH = {};
+    let added = 0, thr = null; const dl = {}, dc = {}, actVo2 = {}, thrH = {};
     for (const a of list || []) {
       const av = findVo2(a), avd = String(a.start_date_local || '').slice(0, 10); if (av && avd) actVo2[avd] = av;
       if (/Run/i.test(a.type || '') && avd && (a.threshold_pace || a.lthr) && (!thr || avd >= thr.date)) {
@@ -224,6 +224,7 @@ async function icuSync(manual) {
       }
       const ad = String(a.start_date_local || '').slice(0, 10);
       if (ad && a.icu_training_load) dl[ad] = (dl[ad] || 0) + a.icu_training_load;
+      if (ad && a.calories > 0) dc[ad] = (dc[ad] || 0) + a.calories;
       const km = (a.distance || a.icu_distance || 0) / 1000, sec = a.moving_time || a.elapsed_time || 0;
       if (!/Run/i.test(a.type || '') || !(km > 0) || !(sec > 0)) continue;
       const res = addRun({id: 'icu_' + a.id, date: String(a.start_date_local || '').slice(0, 10), km, sec,
@@ -231,7 +232,7 @@ async function icuSync(manual) {
         elev: Math.round(a.total_elevation_gain || 0), race: !!a.race, load: Math.round(a.icu_training_load || 0)});
       if (res === true) added++;
     }
-    S.dayload = dl; if (thr && (thr.pace || thr.hr)) S.thr = thr; S.thrHist = thrH;
+    S.dayload = dl; S.daycal = dc; if (thr && (thr.pace || thr.hr)) S.thr = thr; S.thrHist = thrH;
     // salute da Garmin (HRV, battiti, sonno, respiro, VO2 Max...)
     try {
       const wl = await icuFetch(`/athlete/${icuAth()}/wellness?oldest=${oldest}&newest=${today()}`);
@@ -700,6 +701,7 @@ function change(a, b, fmt, goodUp, unit = '') { if (a == null || b == null) retu
 function vDetail(k) {
   if (k.startsWith('day:')) return vDay(k.slice(4));
   if (k === 'prof') return vProf();
+  if (k === 'kcal') return vKcal();
   const D = lastDays(91);
   if (k === 'vo2') {
     const g = D.map(d => wv(d, 'vo2')), has = g.some(x => x);
@@ -775,7 +777,7 @@ function vOggi() {
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
       <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
-    h += `<div class="card"><h3>Dieta di oggi</h3>${macroLine(m)}${weightToday()}</div>`;
+    h += `<div class="card"><h3>Dieta di oggi</h3>${kcalBlock()}${macroLine(m)}${weightToday()}</div>`;
   }
   return h;
 }
@@ -1097,16 +1099,88 @@ function weightToday() {
     <button class="btn sm" data-act="wtoday">${w ? 'Aggiorna' : 'Salva'}</button></div>
     <div class="small muted">${w ? `Salvato oggi${delta != null ? ` · ${delta > 0 ? '+' : ''}${delta.toFixed(1).replace('.', ',')} kg dal ${fmtD(prev.date)}` : ''}` : L ? `Ultimo: ${String(L.kg).replace('.', ',')} kg il ${fmtD(L.date)}` : 'Pesati la mattina a digiuno.'}</div></div>`;
 }
+// peso valido in una data: l'ultimo inserito a mano fino a quel giorno, altrimenti quello del Garmin
+function weightAt(date) {
+  const ws = [...S.weights].filter(w => w.date <= date).sort((a, b) => a.date.localeCompare(b.date));
+  if (ws.length) return ws[ws.length - 1].kg;
+  const g = Object.keys(S.well).filter(d => d <= date && S.well[d].weight).sort().pop(); if (g) return S.well[g].weight;
+  const L = lastWeight(); return L ? L.kg : null;
+}
+// calorie basali (Mifflin-St Jeor) + movimento (attività dal Garmin + passi fuori dalle corse)
+function kcal(date) {
+  const p = S.profile, kg = weightAt(date), cm = numP(p.height), age = ageOf(p.birth);
+  let bmr = null;
+  if (kg && cm > 100 && age != null) { bmr = 10 * kg + 6.25 * cm - 5 * age + (p.sex === 'F' ? -161 : 5);
+    if (date === today()) { const n = new Date(); bmr *= (n.getHours() * 60 + n.getMinutes()) / 1440; } }
+  const actv = S.daycal[date] || 0, steps = (S.well[date] && S.well[date].steps) || 0, runKm = sumKm(runsOn(date));
+  const stepK = Math.max(0, steps - runKm * 1300) * 0.0005 * (kg || 75);
+  const act = actv + stepK;
+  return {bmr: bmr == null ? null : Math.round(bmr), act: Math.round(act), tot: Math.round((bmr || 0) + act), steps, actv: Math.round(actv)};
+}
+function kcalRing(K, size = 120) {
+  const r = 42, C = 2 * Math.PI * r, tot = (K.bmr || 0) + K.act, fb = tot ? (K.bmr || 0) / tot : 0, fa = tot ? K.act / tot : 0, gap = tot && K.act && K.bmr ? 1.5 : 0;
+  const arc = (f, off, col) => f > 0 ? `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${col}" stroke-width="11" stroke-linecap="butt" stroke-dasharray="${Math.max(0, f * C - gap)} ${C}" stroke-dashoffset="${-off * C}" transform="rotate(-90 50 50)"/>` : '';
+  return `<svg class="ring" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-label="Calorie: ${K.tot}">
+    <circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="11"/>${arc(fb, 0, '#4f8cff')}${arc(fa, fb, '#ff4d5e')}
+    <text x="50" y="50" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="22" fill="#fff">${tot ? tot.toLocaleString('it-IT') : '–'}</text>
+    <text x="50" y="64" text-anchor="middle" font-family="Barlow" font-size="9" fill="var(--muted)">kcal</text></svg>`;
+}
+function kcalBlock() {
+  const K = kcal(today());
+  return `<div class="kcalrow" data-act="detail" data-k="kcal">${kcalRing(K)}
+    <div class="kleg"><div><i style="background:#4f8cff"></i><span>Basali</span><b>${K.bmr != null ? K.bmr.toLocaleString('it-IT') : '–'}</b></div>
+    <div><i style="background:#ff4d5e"></i><span>Movimento</span><b>${K.act.toLocaleString('it-IT')}</b></div>
+    ${K.bmr == null ? '<div class="small muted">Per le basali inserisci altezza, data di nascita e peso nel profilo.</div>' : '<div class="small muted">Finora oggi · tocca per i grafici ›</div>'}</div></div>`;
+}
+function bmiOf() { const L = lastWeight(), cm = numP(S.profile.height); if (!L || !(cm > 100)) return null; return L.kg / Math.pow(cm / 100, 2); }
+const bmiCat = b => b < 18.5 ? 'sottopeso' : b < 25 ? 'normopeso' : b < 30 ? 'sovrappeso' : 'obesità';
+function svgStack(D, A, B, h = 160) {
+  const W = 340, L = 36, R = 6, T = 8, Bt = 18, n = D.length, tots = D.map((_, i) => (A[i] || 0) + (B[i] || 0)), mx = Math.max(...tots, 1) * 1.08;
+  const bw = (W - L - R) / n, Y = v => T + (1 - v / mx) * (h - T - Bt);
+  let s = `<svg viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="Calorie giornaliere"><line x1="${L}" x2="${W - R}" y1="${h - Bt}" y2="${h - Bt}" stroke="var(--line)"/>
+    <text x="${L - 4}" y="${T + 6}" font-size="10" text-anchor="end" fill="var(--muted)">${Math.round(mx)}</text><text x="${L - 4}" y="${h - Bt}" font-size="10" text-anchor="end" fill="var(--muted)">0</text>`;
+  D.forEach((d, i) => { const x = L + i * bw + bw * 0.12, w = Math.max(1, bw * 0.76), a = A[i] || 0, b = B[i] || 0;
+    if (a) s += `<rect x="${x.toFixed(1)}" y="${Y(a).toFixed(1)}" width="${w.toFixed(1)}" height="${(h - Bt - Y(a)).toFixed(1)}" fill="#4f8cff"/>`;
+    if (b) s += `<rect x="${x.toFixed(1)}" y="${Y(a + b).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(a) - Y(a + b)).toFixed(1)}" fill="#ff4d5e"/>`; });
+  [0, Math.floor((n - 1) / 2), n - 1].forEach(i => s += `<text x="${L + i * bw + bw / 2}" y="${h - 4}" font-size="10" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="var(--muted)">${fmtD(D[i])}</text>`);
+  return s + '</svg>';
+}
+function vKcal() {
+  const D = lastDays(91), K = kcal(today());
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>Peso e calorie</h2>`;
+  h += `<div class="card"><h3>Oggi</h3><div class="kcalrow">${kcalRing(K, 140)}<div class="kleg">
+    <div><i style="background:#4f8cff"></i><span>Basali</span><b>${K.bmr != null ? K.bmr.toLocaleString('it-IT') : '–'}</b></div>
+    <div><i style="background:#ff4d5e"></i><span>Movimento</span><b>${K.act.toLocaleString('it-IT')}</b></div>
+    <div class="small muted">${K.actv ? 'Attività ' + K.actv + ' kcal' : 'Nessuna attività'}${K.steps ? ' · ' + K.steps.toLocaleString('it-IT') + ' passi' : ''}</div></div></div></div>`;
+  // peso
+  const man = Object.fromEntries(S.weights.map(w => [w.date, w.kg])), wv2 = D.map(d => man[d] ?? (S.well[d] && S.well[d].weight) ?? null), wl = wv2.filter(x => x);
+  h += `<div class="card"><h3>Peso, ultimi 3 mesi</h3>${wl.length ? svgChart({dates: D, h: 160, label: 'Peso 3 mesi', fmt: v => v.toFixed(1), unit: ' kg', lastLabel: true, series: [{v: wv2, color: 'var(--acc)', w: 2.4, join: true, dots: true}]})
+    + (wl.length >= 2 ? `<p class="small">${change(wl[0], wl[wl.length - 1], v => v.toFixed(1).replace('.', ','), true, ' kg')} · min ${Math.min(...wl).toFixed(1).replace('.', ',')} · max ${Math.max(...wl).toFixed(1).replace('.', ',')}</p>` : '')
+    : '<p class="small muted">Ancora nessun peso: inseriscilo ogni giorno nella card della dieta in Oggi.</p>'}</div>`;
+  // calorie
+  const ks = D.map(d => kcal(d)), A = ks.map(k => k.bmr || 0), B = ks.map(k => k.act), last30 = ks.slice(-31, -1), avg = f => Math.round(last30.reduce((a, k) => a + f(k), 0) / (last30.length || 1));
+  h += `<div class="card"><h3>Calorie, ultimi 3 mesi</h3>${svgStack(D, A, B)}
+    <div class="legend"><span><i style="background:#4f8cff"></i>basali</span><span><i style="background:#ff4d5e"></i>movimento</span></div>
+    <p class="small">Media ultimi 30 giorni: <b>${avg(k => k.tot).toLocaleString('it-IT')} kcal</b> al giorno (basali ${avg(k => k.bmr || 0).toLocaleString('it-IT')} · movimento ${avg(k => k.act).toLocaleString('it-IT')})</p>
+    <p class="small muted">Il movimento sono le calorie delle attività del Garmin più una stima dai passi. Le basali sono stimate da peso, altezza, età e sesso del profilo.</p></div>`;
+  return h;
+}
 function vProf() {
   const p = S.profile, L = lastWeight(), age = ageOf(p.birth);
   let h = `<button class="back" data-act="dback">‹ Indietro</button>` + bdayCard();
   h += `<div class="card profhead"><div class="bigav">${esc((p.name || '?').slice(0, 1).toUpperCase())}</div><div><h2 style="margin:0">${esc(p.name || 'Il tuo nome')}</h2>
     <div class="muted">${age != null ? age + ' anni' : 'Età non inserita'}${L ? ' · ' + String(L.kg).replace('.', ',') + ' kg' : ''}</div></div></div>`;
   h += `<div class="card"><div class="tiles" style="grid-template-columns:repeat(3,1fr)"><div class="tile"><div class="small muted">Età</div><b>${age ?? '–'}</b></div><div class="tile"><div class="small muted">Peso</div><b>${L ? String(L.kg).replace('.', ',') : '–'}<small> kg</small></b></div>
-    <div class="tile"><div class="small muted">Nato il</div><b style="font-size:19px">${p.birth ? fmtD(p.birth) + '/' + p.birth.slice(0, 4) : '–'}</b></div></div></div>`;
+    <div class="tile"><div class="small muted">Altezza</div><b>${numP(p.height) > 0 ? Math.round(numP(p.height)) : '–'}<small> cm</small></b></div>
+    <div class="tile"><div class="small muted">BMI</div><b>${bmiOf() ? bmiOf().toFixed(1).replace('.', ',') : '–'}</b>${bmiOf() ? `<div class="small muted">${bmiCat(bmiOf())}</div>` : ''}</div>
+    <div class="tile" style="grid-column:span 2"><div class="small muted">Nato il</div><b style="font-size:19px">${p.birth ? fmtD(p.birth) + '/' + p.birth.slice(0, 4) : '–'}</b></div></div>
+    ${bmiOf() ? '<p class="small muted" style="margin-top:8px">Il BMI non distingue muscoli e grasso: per chi si allena è solo un indicatore di massima.</p>' : ''}</div>`;
   h += `<div class="card"><h3>Modifica</h3>
     <label for="pfn">Nome</label><input id="pfn" value="${esc(p.name)}">
     <label for="pfb">Data di nascita</label><input id="pfb" type="date" value="${esc(p.birth || '')}">
+    <div class="two"><div><label for="pfh">Altezza (cm)</label><input id="pfh" inputmode="numeric" value="${esc(p.height || '')}" placeholder="180"></div>
+    <div><label for="pfs">Sesso</label><select id="pfs"><option value="M" ${p.sex !== 'F' ? 'selected' : ''}>Uomo</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>Donna</option></select></div></div>
+    <p class="small muted">Altezza e sesso servono per il BMI e per stimare le calorie basali.</p>
     <label for="pfw">Peso (kg)</label><input id="pfw" inputmode="decimal" value="${L ? String(L.kg).replace('.', ',') : ''}" placeholder="76,5">
     <p class="small muted">Il peso viene salvato come peso di oggi. Lo puoi aggiornare ogni giorno anche dalla card della dieta in Oggi.</p>
     <div class="row"><button class="btn" data-act="profsave">Salva</button></div></div>`;
@@ -1348,7 +1422,7 @@ document.addEventListener('click', e => {
       S.weights = S.weights.filter(w => w.date !== date); S.weights.push({date, kg: Math.round(kg * 10) / 10}); save(); toast('Peso salvato'); rerender(); break; }
     case 'wtoday': { const kg = numP($('#wtd').value); if (!(kg > 30 && kg < 250)) return toast('Inserisci il peso in kg, per esempio 76,5');
       S.weights = S.weights.filter(w => w.date !== today()); S.weights.push({date: today(), kg: Math.round(kg * 10) / 10}); save(); toast('Peso salvato'); rerender(); break; }
-    case 'profsave': { const p = S.profile; p.name = $('#pfn').value.trim(); p.birth = $('#pfb').value;
+    case 'profsave': { const p = S.profile; p.name = $('#pfn').value.trim(); p.birth = $('#pfb').value; const hh = numP($('#pfh').value); p.height = hh > 100 && hh < 250 ? String(Math.round(hh)) : ''; p.sex = $('#pfs').value;
       const kg = numP($('#pfw').value); const L = lastWeight();
       if (kg > 30 && kg < 250 && (!L || Math.abs(L.kg - kg) > 0.04)) { S.weights = S.weights.filter(w => w.date !== today()); S.weights.push({date: today(), kg: Math.round(kg * 10) / 10}); }
       save(); toast('Profilo salvato'); rerender(); break; }

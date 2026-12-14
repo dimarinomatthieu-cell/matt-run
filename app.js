@@ -91,7 +91,7 @@ function defaults() {
     runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, thr: null, thrHist: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: [],
-    rewardGoal: 'scarpe', redeemed: [], seenCoins: null
+    seenCoins: null
   };
 }
 
@@ -1135,14 +1135,6 @@ $('#dlgf').addEventListener('click', e => {
 });
 
 /* ---------------- MattCoin e salvadanaio ---------------- */
-// premi fissi (solo da riscattare)
-const REWARDS = [
-  {id: 'dolce', e: '🍬', n: 'Dolcetto', c: 40}, {id: 'patatine', e: '🍟', n: 'Patatine fritte', c: 50}, {id: 'birra', e: '🍺', n: 'Birra', c: 60},
-  {id: 'gelato', e: '🍦', n: 'Gelato', c: 70}, {id: 'kebab', e: '🥙', n: 'Kebab', c: 90}, {id: 'pizza', e: '🍕', n: 'Pizza', c: 100},
-  {id: 'burger', e: '🍔', n: 'Hamburger', c: 120}, {id: 'carbonara', e: '🍝', n: 'Carbonara', c: 140}, {id: 'sushi', e: '🍣', n: 'Sushi', c: 150},
-  {id: 'tiramisu', e: '🍰', n: 'Tiramisù', c: 180}, {id: 'frittura', e: '🍤', n: 'Frittura di pesce', c: 220}, {id: 'calze', e: '🧦', n: 'Calze tecniche da corsa', c: 250},
-  {id: 'fiorentina', e: '🥩', n: 'Fiorentina', c: 320}, {id: 'massaggio', e: '💆', n: 'Massaggio sportivo', c: 400}, {id: 'ayce', e: '🍱', n: 'Sushi all you can eat', c: 450},
-  {id: 'pesce', e: '🦞', n: 'Cena di pesce', c: 600}, {id: 'scarpe', e: '👟', n: 'Scarpe da gara nuove', c: 1000}];
 const COIN = {easy: 10, qual: 15, long: 20, forza: 8, extra: 10, week: 30, streak: 100, pr: 25, vo2: 25};
 const coinIco = (sz = 22) => `<svg class="mc" width="${sz}" height="${sz}" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="mcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a21e"/></linearGradient></defs><circle cx="20" cy="20" r="19" fill="#c97d0c"/><circle cx="20" cy="19" r="18" fill="url(#mcg)"/><circle cx="20" cy="19" r="13.5" fill="none" stroke="#c97d0c" stroke-width="1.6" opacity=".7"/><text x="20" y="25.5" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="17" fill="#9a5a00">M</text></svg>`;
 // quante monete vale un giorno della scheda
@@ -1183,9 +1175,14 @@ function coins() {
   Object.keys(S.well).sort().forEach(date => { const v = S.well[date].vo2; if (!v || date > t) return;
     if (top && v > top && date >= S.plan.start) add(date, COIN.vo2, `VO2 Max sale a ${Math.round(v)}`); if (v > top) top = v; });
   log.sort((a, b) => b.date.localeCompare(a.date));
-  const earned = log.reduce((a, x) => a + x.n, 0), spent = S.redeemed.reduce((a, x) => a + x.c, 0);
+  const earned = log.reduce((a, x) => a + x.n, 0);
   const last28 = log.filter(x => diff(t, x.date) < 28).reduce((a, x) => a + x.n, 0);
-  return {log, earned, spent, bal: earned - spent, perWeek: last28 / 4};
+  // capienza del maialino: tutte le monete possibili facendo la scheda intera senza saltare nulla
+  let max = 0, st = 0;
+  for (let w = 0; w < NW(); w++) { let any = false;
+    for (let i = 0; i < 7; i++) { const d = dayInfo(w, i); if (!d.off) { any = true; max += dayCoins(d).tot; } }
+    if (any) { max += COIN.week; st++; if (st % 4 === 0) max += COIN.streak; } }
+  return {log, earned, bal: earned, max, perWeek: last28 / 4};
 }
 // il maialino: si riempie d'oro in base alla percentuale verso l'obiettivo
 function pigSvg(pct, drops = 3) {
@@ -1213,28 +1210,19 @@ function pigSvg(pct, drops = 3) {
     <ellipse cx="216" cy="110" rx="20" ry="24" fill="#ff8cc0" stroke="#e8307f" stroke-width="3"/>
     <ellipse cx="210" cy="104" rx="3.5" ry="6" fill="#a3184f"/><ellipse cx="222" cy="104" rx="3.5" ry="6" fill="#a3184f"/>
     <circle cx="184" cy="78" r="6" fill="#2a0a18"/><circle cx="186" cy="76" r="2" fill="#fff"/>
-    <text x="125" y="122" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="30" fill="#fff" stroke="#7a0f3c" stroke-width="4" paint-order="stroke">${Math.round(pct * 100)}%</text></g>
+    <text x="125" y="122" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="30" fill="#fff" stroke="#7a0f3c" stroke-width="4" paint-order="stroke">${Math.round(clamp(pct, 0, 1) * 100)}%</text></g>
     ${Array.from({length: n}, (_, k) => `<g class="coindrop" style="animation-delay:${(k * gap).toFixed(2)}s">${coinIco(26).replace('<svg ', `<svg x="${112 + ((k * 7) % 5 - 2) * 2}" y="0" `)}</g>`).join('')}
     <g class="coindrop loop" style="animation-delay:${(n * gap + 2.5).toFixed(2)}s">${coinIco(26).replace('<svg ', '<svg x="112" y="0" ')}</g>
   </svg>`;
 }
 function vPig() {
-  const C = coins(), G = REWARDS.find(r => r.id === S.rewardGoal) || REWARDS[REWARDS.length - 1];
+  const C = coins(), pct = C.max ? C.bal / C.max : 0;
   let h = `<h2>Salvadanaio</h2>`;
-  const pct = G ? C.bal / G.c : 0;
-  h += `<div class="card pigcard">${pigSvg(G ? pct : 0, C.log.length || 1)}
-    <div class="bal">${coinIco(34)}<b data-count="${C.bal}" data-ms="${Math.round((Math.min(0.38 * Math.max(C.log.length, 1), 3.2) + 0.75) * 1000)}">${C.bal}</b><span>MattCoin</span></div>`;
-  if (G) { const miss = G.c - C.bal, wk = C.perWeek > 0 ? Math.ceil(miss / C.perWeek) : null;
-    h += `<div class="goalline">Obiettivo: <b>${esc(G.e)} ${esc(G.n)}</b></div>
-      <div class="bar gold"><i style="width:${clamp(pct * 100, 0, 100)}%"></i></div>
-      <div class="small muted" style="margin-top:6px">${C.bal} / ${G.c} MattCoin${miss > 0 ? ` · ne mancano <b style="color:var(--ink)">${miss}</b>${wk ? ` · circa ${wk} ${wk === 1 ? 'settimana' : 'settimane'} al tuo ritmo` : ''}` : ''}</div>
-      ${miss <= 0 ? `<div class="row"><button class="btn gold" data-act="redeem" data-id="${G.id}">🎉 Riscatta ${esc(G.n)}</button></div>` : ''}`; }
-  else h += `<p class="small muted">Aggiungi un premio da raggiungere.</p>`;
-  h += `</div>`;
-  h += `<div class="card"><h3>Premi</h3><p class="small muted" style="margin-top:-4px">Riscatta quando vuoi i premi intermedi, oppure risparmia per quello nel maialino.</p><div class="rews">${REWARDS.map(r => { const ok = C.bal >= r.c, isG = r.id === G.id, nr = S.redeemed.filter(x => x.id === r.id || (!x.id && x.n === r.n)).length;
-    return `<div class="rew ${isG ? 'goal' : ''} ${ok ? 'ok' : ''}"><div class="re">${r.e}</div><div class="rn"><b>${esc(r.n)}</b>${nr ? ` <span class="chip ok">×${nr}</span>` : ''}<div class="bar gold sm"><i style="width:${clamp(C.bal / r.c * 100, 0, 100)}%"></i></div>
-      <div class="small muted">${coinIco(14)} ${r.c}${isG ? ' · <span style="color:var(--acc-ink)">nel maialino</span>' : ok ? '' : ` · mancano ${r.c - C.bal}`}</div></div>
-      <div class="ra">${ok ? `<button class="btn gold sm" data-act="redeem" data-id="${r.id}">Riscatta</button>` : isG ? '' : `<button class="btn ghost sm" data-act="rgoal" data-id="${r.id}">🐷</button>`}</div></div>`; }).join('')}</div></div>`;
+  h += `<div class="card pigcard">${pigSvg(pct, C.log.length || 1)}
+    <div class="bal">${coinIco(34)}<b data-count="${C.bal}" data-ms="${Math.round((Math.min(0.38 * Math.max(C.log.length, 1), 3.2) + 0.75) * 1000)}">${C.bal}</b><span>MattCoin</span></div>
+    <div class="bar gold" style="margin-top:12px"><i style="width:${clamp(pct * 100, 0, 100)}%"></i></div>
+    <div class="small muted" style="margin-top:6px">${C.bal} su ${C.max} MattCoin della scheda completa${C.perWeek > 0 ? ` · questo mese circa ${Math.round(C.perWeek)} a settimana` : ''}</div>
+    <p class="small muted" style="margin-top:6px">Il maialino è pieno quando completi tutta la scheda senza saltare nulla. Record e VO2 Max in aumento sono monete in più.</p></div>`;
   h += `<div class="card"><h3>Come si guadagnano</h3><table class="coins"><tbody>
     ${[['Corsa facile', COIN.easy], ['Allenamento di qualità (ripetute, soglia, test)', COIN.qual], ['Lungo', COIN.long], ['Forza completata', COIN.forza], ['Corsa extra in un giorno di riposo', COIN.extra],
        ['Settimana completata senza saltare nulla', COIN.week], ['4 settimane di fila senza saltare nulla', COIN.streak], ['Record personale o VO2 Max in aumento', COIN.pr], ['Giorno saltato', 0]]
@@ -1242,9 +1230,7 @@ function vPig() {
     <p class="small muted" style="margin-top:8px">Le monete arrivano quando premi «Fatto» o quando la corsa arriva dal Garmin. Un giorno saltato non toglie niente.</p></div>`;
   h += `<div class="card"><h3>Ultime monete</h3>${C.log.length ? C.log.slice(0, 15).map(x => `<div class="run"><div><b>${esc(x.why)}</b><div class="small muted">${fmtLong(x.date)}</div></div><div class="p coinp">+${x.n} ${coinIco(18)}</div></div>`).join('')
     + (C.log.length > 15 ? `<details><summary class="small muted">Tutte (${C.log.length})</summary>${C.log.slice(15).map(x => `<div class="run"><div>${esc(x.why)} <span class="small muted">${fmtD(x.date)}</span></div><div class="p coinp">+${x.n}</div></div>`).join('')}</details>` : '')
-    : '<p class="small muted">Ancora nessuna moneta: completa il primo allenamento!</p>'}
-    <p class="small muted" style="margin-top:8px">Totale guadagnato: ${C.earned} · spesi in premi: ${C.spent}</p></div>`;
-  if (S.redeemed.length) h += `<div class="card"><h3>Premi riscattati</h3>${[...S.redeemed].reverse().map((x, j) => `<div class="run"><div>${esc(x.e)} <b>${esc(x.n)}</b><div class="small muted">${fmtLong(x.date)}</div></div><div class="p">−${x.c} <button class="btn ghost sm" data-act="unredeem" data-j="${S.redeemed.length - 1 - j}">Annulla</button></div></div>`).join('')}</div>`;
+    : '<p class="small muted">Ancora nessuna moneta: completa il primo allenamento!</p>'}</div>`;
   return h;
 }
 // moneta che sale quando ne guadagni di nuove
@@ -1356,11 +1342,6 @@ document.addEventListener('click', e => {
       S.tables.ritmi = {head: ['Tipo', 'Passo al km'], rows: r.ritmi}; S.tables.gara = {head: ['Tratto', 'Passo'], rows: r.gara};
       view.gen = null; view.wk = null; save(); toast('Nuova scheda attiva!'); view.tab = 'piano'; rerender(); scrollTo(0, 0); break; }
     case 'gencancel': view.gen = null; rerender(); break;
-    // salvadanaio
-    case 'rgoal': S.rewardGoal = b.dataset.id; save(); rerender(); scrollTo({top: 0, behavior: 'smooth'}); break;
-    case 'redeem': { const r = REWARDS.find(x => x.id === b.dataset.id); if (!r || coins().bal < r.c || !confirm(`Riscattare «${r.n}» per ${r.c} MattCoin?`)) return;
-      S.redeemed.push({id: r.id, e: r.e, n: r.n, c: r.c, date: today()}); save(); toast(`🎉 Te lo sei guadagnato: ${r.n}!`, 4000); rerender(); break; }
-    case 'unredeem': if (confirm('Annullare questo riscatto? Le monete tornano nel salvadanaio.')) { S.redeemed.splice(+b.dataset.j, 1); save(); rerender(); } break;
   }
 });
 

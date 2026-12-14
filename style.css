@@ -182,3 +182,18 @@ button.mt:active{transform:scale(.97)}
 .seg{display:flex;gap:6px;margin-top:12px}
 .seg button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:10px;min-height:40px;font:600 15px var(--disp);color:var(--muted)}
 .seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+
+/* pagina del giorno */
+.card.tap{cursor:pointer}
+.card.tap:active{transform:scale(.99)}
+.more{font:600 14px var(--disp);color:var(--acc-ink);margin-top:10px;text-align:right}
+.sec{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.sec .ico{width:44px;height:44px;flex:none}
+.sec h3{margin:0}
+.steps2,.ex{display:flex;flex-direction:column;gap:8px}
+.step,.exr{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface2);border-radius:12px;padding:10px 12px;border-left:4px solid var(--base)}
+.step.m{border-left-color:var(--acc)}
+.step.e{border-left-color:var(--ok)}
+.exr{border-left-color:var(--acc)}
+.sp{font:700 20px var(--disp);color:var(--acc-ink);white-space:nowrap;text-align:right}
+.sp small{font-size:13px;color:var(--muted);margin-left:2px}

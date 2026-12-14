@@ -597,6 +597,60 @@ function topTiles() {
     <button class="mt" data-act="detail" data-k="race"><span class="k">🏁 Previsione gara</span><b>${F ? dur(F.t10) : '–'}</b><span class="small muted">${F ? '10 km · ' + fp(F.t10 / 10) + '/km' : 'servono corse'}</span></button>
   </div>`;
 }
+/* ---------------- pagina del giorno: corsa e forza separate ---------------- */
+function runSteps(t) {
+  const fac = ritmo(/facile/i), P = [...t.matchAll(/(?:a|in) (\d:\d{2})/g)].map(m => m[1]), km = +(t.match(/(\d+(?:[.,]\d+)?) km/) || [])[1] || 0;
+  const st = (kind, title, what, pace) => ({kind, title, what, pace});
+  const warm = st('w', 'Riscaldamento', '2 km facili + 4 allunghi brevi', fac), cool = st('w', 'Defaticamento', '2 km facili, poi stretching leggero', fac);
+  let m;
+  if (/GARA/.test(t)) return [st('w', 'Riscaldamento', "15' facili + 4 allunghi, 20-30 minuti prima del via", fac), st('m', 'Gara', t.replace(/^GARA\s*/, ''), P[P.length - 1] || ritmo(/passo gara/i))];
+  if (/TEST/.test(t)) return [warm, st('m', 'Test', t.replace(/\. Risc.*$/, '').replace(/^TEST:\s*/, ''), 'a tutta'), cool];
+  if ((m = t.match(/(\d+) x (\d+(?:[.,]\d+)? ?k?m) a (\d:\d{2})(?:, rec ([^.(]+))?/))) {
+    return [warm, st('m', `${m[1]} ripetute da ${m[2]}`, `Ognuna a ${m[3]}/km${m[4] ? ', recupero ' + m[4].trim() + ' trottando piano' : ''}`, m[3]), cool];
+  }
+  if ((m = t.match(/Tempo run (\d+) km a (\d:\d{2})/)) || (m = t.match(/(\d+) km continui a (\d:\d{2})/))) return [warm, st('m', `${m[1]} km di fila`, 'Ritmo costante, respiro controllato', m[2]), cool];
+  if ((m = t.match(/^(Lungo|Medio) (\d+) km.*ultimi (\d+) a (\d:\d{2})/i))) {
+    const tot = +m[2], last = +m[3];
+    return [st('e', `${tot - last} km ${m[1].toLowerCase() === 'lungo' ? 'lunghi e tranquilli' : 'facili'}`, 'Ritmo da chiacchierata', m[1].toLowerCase() === 'lungo' ? ritmo(/lungo/i) : fac), st('m', `Ultimi ${last} km`, 'Finale in progressione', m[4])];
+  }
+  if (/^Lungo/i.test(t)) return [st('e', `${km} km lunghi e tranquilli`, 'Ritmo da chiacchierata, bevi se serve', ritmo(/lungo/i))];
+  const out = [];
+  if (/facil/i.test(t)) out.push(st('e', km ? `${km} km facili` : t, 'Ritmo da chiacchierata, cuore basso', fac));
+  if (/allunghi/i.test(t)) out.push(st('m', (t.match(/(\d+) allunghi/) || [, 6])[1] + ' allunghi da 100 m', 'Alla fine: accelera fino quasi allo sprint, rilassato, recupero camminando', ritmo(/allunghi/i)));
+  return out.length ? out : [st('m', t, '', P[0] || '')];
+}
+function forzaInfo(d, w) {
+  const txt = [d.fa, d.fb].filter(Boolean).join(' · '); if (!txt) return null;
+  const key = /\bB\b/.test(d.fb || '') && !d.fa ? 'forzaB' : /\bB\b/.test(txt) && !/\bA\b/.test(txt) ? 'forzaB' : 'forzaA';
+  const ph = S.plan.weeks[w].phase, col = ph === 'Base e velocità' ? 2 : ph === 'Soglia' ? 3 : 4;
+  const light = /2 serie|leggera 20/i.test(txt) || S.plan.weeks[w].deload;
+  return {txt, key, col, light, name: key === 'forzaB' ? 'Forza B' : 'Forza A'};
+}
+function vDay(date) {
+  const L = locate(date); if (L.before || L.after) { view.detail = null; return vOggi(); }
+  const d = dayInfo(L.w, L.i), W = S.plan.weeks[L.w];
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>${date === today() ? 'Oggi' : date === addD(today(), 1) ? 'Domani' : DAYL[L.i]} <span class="small muted">${fmtLong(date)}</span></h2>
+    <p class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(W.phase)}${W.deload ? ' · scarico' : ''}</p>`;
+  if (d.off) return h + `<div class="card restday"><div class="dayico">${dayIcons(d)}</div><div class="session">Giorno di riposo</div><p class="small">Niente allenamento: sonno, idratazione e, se ti va, 10 minuti di mobilità leggera.</p></div>`;
+  if (!d.rest) {
+    const steps = runSteps(d.t);
+    h += `<div class="card"><div class="sec">${ico('run')}<div><h3>Corsa</h3><div class="small muted">${esc(d.t)}</div></div></div>
+      <div class="steps2">${steps.map(x => `<div class="step ${x.kind}"><div><b>${esc(x.title)}</b>${x.what ? `<div class="small muted">${esc(x.what)}</div>` : ''}</div>${x.pace ? `<span class="sp">${esc(x.pace)}${/\d:\d{2}$/.test(x.pace) ? '<small>/km</small>' : ''}</span>` : ''}</div>`).join('')}</div>
+      ${d.q ? '<p class="small" style="margin-top:8px">Seduta di qualità: arriva riposato e idratato. Se le gambe sono pesanti, tieni il ritmo della settimana prima.</p>' : ''}</div>`;
+  }
+  const F = forzaInfo(d, L.w);
+  if (F) {
+    const T = S.tables[F.key];
+    h += `<div class="card"><div class="sec">${ico('lift')}<div><h3>${F.name}</h3><div class="small muted">${esc(F.txt)}${d.rest || /dopo la corsa/i.test(F.txt) ? '' : ' · dopo la corsa'}</div></div></div>
+      ${F.light ? '<div class="tip">Seduta leggera: fai 2 serie invece di 3' + (/-30|leggera 20/i.test(F.txt) ? ', con carichi ridotti del 30%' : '') + '.</div>' : ''}
+      <div class="ex">${T.rows.map(r => `<div class="exr"><div><b>${esc(r[0])}</b><div class="small muted">${esc(F.light ? String(r[1]).replace(/^3 /, '2 ') : r[1])}</div></div><span class="sp">${esc(r[F.col] ?? '')}</span></div>`).join('')}</div>
+      <p class="small muted" style="margin-top:8px">Carichi della fase «${esc(W.phase)}» (colonna «${esc(T.head[F.col] || '')}»). Peso giusto: 2 ripetizioni di riserva all'ultima serie. Modifichi gli esercizi in Dieta+.</p></div>`;
+  }
+  h += `<div class="card"><div class="row" style="margin-top:0">${statusBtns(date)}<button class="btn ghost" data-act="eday" data-w="${L.w}" data-i="${L.i}">Modifica</button></div></div>`;
+  h += `<div class="card"><h3>Dieta del giorno</h3>${macroLine(macros(d))}</div>`;
+  return h;
+}
+
 /* ---------------- pagine di dettaglio (3 mesi) ---------------- */
 function dHead(title, big, unit, sub) {
   return `<button class="back" data-act="dback">‹ Indietro</button><h2>${title}</h2>
@@ -607,6 +661,7 @@ function change(a, b, fmt, goodUp, unit = '') { if (a == null || b == null) retu
   if (!goodUp) return `<span class="${good ? 'okt' : 'hott'}">${good ? '▲' : '▼'} ${fmt(Math.abs(d))}${unit} ${good ? 'più veloce' : 'più lento'}</span> <span class="muted">in 3 mesi</span>`;
   return `<span class="${good ? 'okt' : 'hott'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}${unit}</span> <span class="muted">in 3 mesi</span>`; }
 function vDetail(k) {
+  if (k.startsWith('day:')) return vDay(k.slice(4));
   const D = lastDays(91);
   if (k === 'vo2') {
     const g = D.map(d => wv(d, 'vo2')), has = g.some(x => x);
@@ -669,14 +724,14 @@ function vOggi() {
         <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p></div>`;
     } else {
       const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0);
-      h += `<div class="card ${d.rest ? 'restday' : ''} pr${n}"><div class="dayico">${dayIcons(d)}</div>${wk}
+      h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${wk}
         <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d)}${statusChip(t)}
         ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
-        <div class="row">${statusBtns(t)}</div></div>`;
+        <div class="row">${statusBtns(t)}</div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
-      h += `<div class="card ${dt.off ? 'restday' : ''}"><div class="small muted">Domani</div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? 'Riposo' : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${paceGuide(dt.rest ? '' : dt.t)}${tags(dt)}</div>`; }
+      h += `<div class="card tap ${dt.off ? 'restday' : ''}" data-act="detail" data-k="day:${addD(t, 1)}"><div class="small muted">Domani <span style="float:right">›</span></div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? 'Riposo' : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${paceGuide(dt.rest ? '' : dt.t)}${tags(dt)}</div>`; }
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
       <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;

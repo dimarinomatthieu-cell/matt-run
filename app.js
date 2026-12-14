@@ -402,9 +402,45 @@ function svgChart(o) {
     if (se.line !== false && d) s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.w || 2}" stroke-linejoin="round" stroke-linecap="round" ${se.dash ? 'stroke-dasharray="4 3"' : ''}/>`;
     if (se.dots) se.v.forEach((v, i) => { if (v != null && isFinite(v)) s += `<circle cx="${X(i)}" cy="${Y(v)}" r="${se.r || 2.3}" fill="${se.color}" opacity="${se.op || .9}"/>`; });
   }
+  if (o.lastLabel) { const se = o.series[0]; let li = -1; se.v.forEach((v, i) => { if (v != null) li = i; });
+    if (li >= 0) s += `<text x="${Math.min(X(li), W - R)}" y="${o.goal != null ? Y(se.v[li]) + 18 : Y(se.v[li]) - 8}" font-size="12" font-weight="700" text-anchor="end" fill="${se.color}">${f(se.v[li])}${o.unit || ''}</text>`; }
   const lab = [0, Math.floor((n - 1) / 2), n - 1].filter((x, i, a) => x >= 0 && a.indexOf(x) === i);
   lab.forEach(i => s += `<text x="${X(i)}" y="${H - 4}" font-size="10" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="var(--muted)">${o.xl ? o.xl(o.dates[i]) : fmtD(o.dates[i])}</text>`);
   return s + `</svg>${o.legend ? `<div class="legend">${o.legend.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>` : ''}`;
+}
+
+function pctMonth(dates, vals, lowerBetter) {
+  let li = -1; for (let i = vals.length - 1; i >= 0; i--) if (vals[i] != null) { li = i; break; }
+  if (li < 0) return null; const target = addD(dates[li], -30); let j = -1;
+  for (let i = 0; i < li; i++) if (vals[i] != null && dates[i] <= target) j = i;
+  if (j < 0) return null; const a = vals[j], b = vals[li];
+  return lowerBetter ? (a / b - 1) * 100 : (b / a - 1) * 100;
+}
+const pctTag = p => p == null ? '' : `<span class="pct ${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '▲ +' : '▼ '}${p.toFixed(1)}% vs mese scorso</span>`;
+// due linee con due scale (come il grafico della soglia su Garmin): passo a sinistra, battiti a destra
+function svgDual(o) {
+  const W = 340, H = o.h || 180, L = 40, R = 46, T = 10, B = 18, n = o.dates.length;
+  const rng = v => { v = v.filter(x => x != null); if (!v.length) return null; let a = Math.min(...v), b = Math.max(...v); if (b - a < 1e-6) { a -= 1; b += 1; } const pd = (b - a) * 0.15; return [a - pd, b + pd]; };
+  const ra = rng(o.a.v), rb = rng(o.b.v); if (!ra && !rb) return `<p class="small muted">${o.empty || 'Ancora nessun dato.'}</p>`;
+  const X = i => L + (n <= 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const Yf = (r, inv) => v => { let f = (v - r[0]) / (r[1] - r[0]); if (inv) f = 1 - f; return T + (1 - f) * (H - T - B); };
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.label || '')}"><line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>`;
+  const draw = (se, r, side) => { if (!r) return; const Y = Yf(r, se.inv); let d = '';
+    se.v.forEach((v, i) => { if (v == null) return; d += (d ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); });
+    if (se.area && d) { const xs = (d.match(/[ML][^ML]+/g) || []).map(q => q.slice(1).split(' ')[0]); s += `<path d="${d}L${xs[xs.length - 1]} ${H - B}L${xs[0]} ${H - B}Z" fill="${se.color}" opacity=".14"/>`; }
+    s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2.4" stroke-linejoin="round"/>`;
+    se.v.forEach((v, i) => { if (v != null) s += `<circle cx="${X(i)}" cy="${Y(v)}" r="1.8" fill="${se.color}"/>`; });
+    const top = se.inv ? r[0] : r[1], bot = se.inv ? r[1] : r[0], x = side === 'l' ? L - 4 : W - R + 4, an = side === 'l' ? 'end' : 'start';
+    s += `<text x="${x}" y="${T + 6}" font-size="10" text-anchor="${an}" fill="${se.color}">${se.fmt(top)}</text><text x="${x}" y="${H - B}" font-size="10" text-anchor="${an}" fill="${se.color}">${se.fmt(bot)}</text>`; };
+  draw(o.a, ra, 'l'); draw(o.b, rb, 'r');
+  [0, Math.floor((n - 1) / 2), n - 1].forEach(i => s += `<text x="${X(i)}" y="${H - 4}" font-size="10" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="var(--muted)">${fmtD(o.dates[i])}</text>`);
+  return s + '</svg>';
+}
+// prossimo test della scheda
+function nextTest() {
+  for (let w = 0; w < NW(); w++) for (let i = 0; i < 7; i++) { const t = S.plan.weeks[w].days[i].t;
+    if (/TEST/.test(t)) { const date = addD(S.plan.start, w * 7 + i); if (date >= today()) return {date, label: 'Test ' + ((t.match(/(\d+) km a tutta/) || [])[1] || '5') + ' km'}; } }
+  return null;
 }
 
 // prestazione di riferimento attuale (la migliore delle ultime 10 settimane, o la gara del profilo)
@@ -668,10 +704,10 @@ function vDetail(k) {
     const V = vo2Now();
     let h = dHead('🫀 VO2 Max', V ? V.v : '–', 'ml/kg/min', V ? (V.garmin ? 'Ultimo valore Garmin, ' + fmtLong(V.date) : 'Stimato dalle tue corse migliori (Garmin non l\'ha ancora mandato)') : '');
     if (has) { const vs = g.filter(x => x);
-      h += `<div class="card"><h3>Ultimi 3 mesi</h3>${svgChart({dates: D, h: 170, label: 'VO2 Max 3 mesi', fmt: v => Math.round(v), series: [{v: g, color: 'var(--acc)', w: 2.6, area: true, join: true, dots: true, r: 1.8}]})}
+      h += `<div class="card"><h3>Ultimi 3 mesi ${pctTag(pctMonth(D, g, false))}</h3>${svgChart({dates: D, h: 170, label: 'VO2 Max 3 mesi', lastLabel: true, fmt: v => Math.round(v), series: [{v: g, color: 'var(--acc)', w: 2.6, area: true, join: true, dots: true, r: 1.8}]})}
         <p class="small">${change(vs[0], vs[vs.length - 1], v => v.toFixed(0), true)} · min ${Math.min(...vs)} · max ${Math.max(...vs)}</p></div>`; }
     const C = curve(10, 91);
-    if (C && C.vd.some(x => x)) h += `<div class="card"><h3>${has ? 'Stima dalle corse' : 'Ultimi 3 mesi (stima dalle corse)'}</h3>${svgChart({dates: C.weeks, h: 150, label: 'VO2 stimato', fmt: v => v.toFixed(0), series: [{v: C.vd, color: '#7aa2ff', w: 2.2, area: true, join: true, dots: true}]})}
+    if (C && C.vd.some(x => x)) h += `<div class="card"><h3>${has ? 'Stima dalle corse' : 'Ultimi 3 mesi (stima dalle corse)'} ${has ? '' : pctTag(pctMonth(C.weeks, C.vd, false))}</h3>${svgChart({dates: C.weeks, h: 150, label: 'VO2 stimato', fmt: v => v.toFixed(0), series: [{v: C.vd, color: '#7aa2ff', w: 2.2, area: true, join: true, dots: true}]})}
       <p class="small muted">Calcolata con la formula di Daniels dalla tua miglior prestazione delle 6 settimane precedenti.</p></div>`;
     h += `<div class="card small"><p><b>Cos'è.</b> Il massimo ossigeno che il corpo riesce a usare: più è alto, più veloce puoi andare a parità di sforzo. Sale con le ripetute e i lunghi, scende con le pause lunghe.</p></div>`;
     return h;
@@ -682,14 +718,14 @@ function vDetail(k) {
     const F = fitness();
     const big = T && T.pace ? fp(T.pace) : (S.profile.threshold.match(/(\d+:\d{2})/) || [])[1] || (F ? fp(F.t10 / 10 * 1.06) : '–');
     let h = dHead('⚡ Soglia anaerobica', big, '/km', T ? (T.hr ? T.hr + ' bpm · ' : '') + 'Garmin, ' + fmtLong(T.date) : 'Dal profilo: ' + esc(S.profile.threshold));
-    if (ds.length && pv.some(x => x)) { const vs = pv.filter(x => x);
-      h += `<div class="card"><h3>Passo di soglia, 3 mesi</h3><p class="small muted">In alto = più veloce</p>${svgChart({dates: D, h: 170, inv: true, label: 'Passo soglia', fmt: fp, series: [{v: pv, color: 'var(--acc)', w: 2.6, area: false, join: true, dots: true, r: 1.8}]})}
-        <p class="small">${change(vs[0], vs[vs.length - 1], v => Math.round(v) + 's', false, '/km')}</p></div>`; }
-    if (hv.some(x => x)) { const vs = hv.filter(x => x);
-      h += `<div class="card"><h3>Battiti di soglia, 3 mesi</h3>${svgChart({dates: D, h: 140, label: 'FC soglia', series: [{v: hv, color: '#ff8a4c', w: 2.2, join: true, dots: true, r: 1.8}]})}
-        <p class="small">${change(vs[0], vs[vs.length - 1], v => Math.round(v), true, ' bpm')}</p></div>`; }
+    if (ds.length && (pv.some(x => x) || hv.some(x => x))) { const vp = pv.filter(x => x), vh = hv.filter(x => x), pm = pctMonth(D, pv, true);
+      h += `<div class="card"><h3>Passo e battiti di soglia, 3 mesi</h3>
+        ${svgDual({dates: D, label: 'Soglia: passo e battiti', a: {v: pv, color: 'var(--acc)', inv: true, area: true, fmt: v => fp(v)}, b: {v: hv, color: '#ff8a4c', fmt: v => Math.round(v)}})}
+        <div class="legend"><span><i style="background:var(--acc)"></i>passo /km (in alto = più veloce)</span><span><i style="background:#ff8a4c"></i>battiti</span>${pctTag(pm)}</div>
+        <p class="small">${vp.length ? change(vp[0], vp[vp.length - 1], v => Math.round(v) + 's', false, '/km') : ''}${vh.length ? ' · battiti ' + change(vh[0], vh[vh.length - 1], v => Math.round(v), true, ' bpm') : ''}</p>
+        <p class="small muted">Se il passo diventa più veloce mentre i battiti restano uguali o salgono di poco, la soglia sta migliorando.</p></div>`; }
     const C = curve(10, 91);
-    if (C && C.v.some(x => x)) h += `<div class="card"><h3>${ds.length ? 'Stima dalle corse' : 'Ultimi 3 mesi (stima dalle corse)'}</h3><p class="small muted">Passo di soglia stimato dal tuo 10 km attuale (in alto = più veloce)</p>
+    if (C && C.v.some(x => x)) h += `<div class="card"><h3>${ds.length ? 'Stima dalle corse' : 'Ultimi 3 mesi (stima dalle corse)'}</h3><div class="legend"><span>Passo di soglia stimato dal tuo 10 km attuale (in alto = più veloce)</span>${ds.length ? '' : pctTag(pctMonth(C.weeks, C.v, true))}</div>
       ${svgChart({dates: C.weeks, h: 150, inv: true, label: 'Soglia stimata', fmt: fp, series: [{v: C.v.map(x => x ? x / 10 * 1.06 : null), color: '#7aa2ff', w: 2.2, area: false, join: true, dots: true}]})}</div>`;
     h += `<div class="card small"><p><b>Cos'è.</b> Il ritmo più veloce che riesci a tenere per circa un'ora senza «andare in acido». È il ritmo delle ripetute lunghe da 2 km della scheda: più si avvicina al passo gara, più il 40' è vicino.</p></div>`;
     return h;
@@ -700,9 +736,10 @@ function vDetail(k) {
   h += `<div class="seg">${opts.map(([k, l]) => `<button data-act="rdist" data-k="${k}" ${Math.abs(k - km) < 0.01 ? 'aria-pressed="true"' : ''}>${l}</button>`).join('')}</div>`;
   const C = curve(km, 91), goal = Math.abs(S.goal.dist - km) < 0.05 ? S.goal.sec : riegel(S.goal.sec, S.goal.dist, km);
   if (C && C.v.some(x => x)) { const vs = C.v.filter(x => x);
-    h += `<div class="card"><h3>Ultimi 3 mesi</h3><p class="small muted">In alto = più veloce. Linea verde: il tuo obiettivo.</p>
-      ${svgChart({dates: C.weeks, h: 180, inv: true, label: 'Previsione ' + distName(km), fmt: dur, goal, series: [{v: C.v, color: 'var(--acc)', w: 2.6, join: true, dots: true}]})}
-      <p class="small">${change(vs[0], vs[vs.length - 1], dur, false)} · mancano ${vs[vs.length - 1] > goal ? dur(vs[vs.length - 1] - goal) + ' all\'obiettivo' : '0: obiettivo raggiunto! 🎉'}</p></div>`;
+    h += `<div class="card"><h3>Passo al km, ultimi 3 mesi</h3><p class="small muted">In alto = più veloce. Linea verde: il passo del tuo obiettivo.</p>
+      ${svgChart({dates: C.weeks, h: 180, inv: true, label: 'Passo previsto ' + distName(km), fmt: v => fp(v), unit: '/km', lastLabel: true, goal: goal / km, series: [{v: C.v.map(x => x ? x / km : null), color: 'var(--acc)', w: 2.6, join: true, dots: true, area: true}]})}
+      <div class="legend"><span><i style="background:var(--acc)"></i>passo al km previsto sui ${distName(km)}</span>${pctTag(pctMonth(C.weeks, C.v, true))}</div>
+      <p class="small">${change(vs[0] / km, vs[vs.length - 1] / km, v => Math.round(v) + 's', false, '/km')} · tempo ${dur(vs[vs.length - 1])} · mancano ${vs[vs.length - 1] > goal ? dur(vs[vs.length - 1] - goal) + ' all\'obiettivo' : '0: obiettivo raggiunto! 🎉'}</p></div>`;
   }
   if (F) h += `<div class="card"><h3>Tutte le distanze</h3><div class="preds">${opts.map(([k, l]) => `<div><span class="small muted">${l}</span><b>${dur(riegel(F.sec, F.km, k))}</b><span class="small muted">${fp(riegel(F.sec, F.km, k) / k)}/km</span></div>`).join('')}</div>
     <p class="small muted" style="margin-top:8px">Calcolate dalla tua miglior prestazione recente. Se nel nome di un'attività scrivi «gara» o «test» conta di più. La maratona è indicativa.</p></div>`;
@@ -712,7 +749,8 @@ function vDetail(k) {
 function vOggi() {
   const t = today(), L = locate(t), rd = raceDate(), left = diff(rd, t);
   let h = header();
-  h += `<div class="board"><div class="big">${Math.max(left, 0)}</div><div class="lbl">giorni alla gara</div><div class="sub">${esc(S.goal.label)} · ${fmtLong(rd)} · passo ${fp(S.goal.sec / S.goal.dist)}</div></div>`;
+  h += `<div class="board"><div class="big">${Math.max(left, 0)}</div><div class="lbl">giorni alla gara</div><div class="sub">${esc(S.goal.label)} · ${fmtLong(rd)} · passo ${fp(S.goal.sec / S.goal.dist)}</div>${(() => { const X = nextTest(); if (!X) return ''; const n = diff(X.date, t);
+    return `<div class="sub2"><b>${n === 0 ? 'oggi!' : n}</b> ${n === 0 ? '' : n === 1 ? 'giorno' : 'giorni'} al ${esc(X.label)} · ${fmtLong(X.date)}</div>`; })()}</div>`;
   h += topTiles();
   if (L.before) h += `<div class="card"><h3>Si parte ${fmtLong(S.plan.start)}</h3><p class="muted">Mancano ${-L.d} giorni. Fino ad allora solo corse facili e riposo.</p></div>`;
   else if (L.after) h += `<div class="card"><h3>La scheda è finita</h3><p class="muted">Complimenti! Chiedimi di preparare la prossima scheda con il nuovo obiettivo.</p></div>`;

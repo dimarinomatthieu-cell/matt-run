@@ -210,7 +210,7 @@ h3 .pct{font-size:12px}
 .mc{vertical-align:middle;flex:none}
 .pigcard{text-align:center;background:radial-gradient(120% 80% at 50% 0%,#3a1627 0%,var(--surface) 70%)}
 .pig{max-width:300px;display:block;margin:0 auto}
-.pigfill{animation:pigfill 1.3s cubic-bezier(.2,.8,.2,1) both}
+.pigfill{animation:pigfill 1.3s linear both}
 @keyframes pigfill{from{transform:translateY(var(--y))}to{transform:none}}
 .coindrop{opacity:0;animation:coindrop .9s cubic-bezier(.55,0,1,.45) both}
 .coindrop.loop{animation:coindrop 4.5s cubic-bezier(.55,0,1,.45) infinite;animation-fill-mode:backwards}

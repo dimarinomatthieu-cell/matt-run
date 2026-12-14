@@ -1188,7 +1188,8 @@ function coins() {
 }
 // il maialino: si riempie d'oro in base alla percentuale verso l'obiettivo
 function pigSvg(pct, drops = 3) {
-  const n = clamp(drops, 1, 8), gap = 0.38;
+  // una moneta che cade per ogni moneta guadagnata (al massimo 40, poi si accelera)
+  const n = clamp(drops, 1, 40), gap = Math.min(0.38, 3.2 / n);
   const top = 40, bot = 168, y = bot - (bot - top) * clamp(pct, 0, 1);
   const coinsIn = [];
   for (let k = 0; k < 26; k++) { const cx = 52 + (k * 37) % 140, cy = 162 - Math.floor(k / 4) * 15 - (k % 2) * 5; if (cy > y + 4) coinsIn.push(`<ellipse cx="${cx}" cy="${cy}" rx="11" ry="5" fill="#ffe27a" stroke="#c97d0c" stroke-width="1.5"/>`); }
@@ -1196,13 +1197,13 @@ function pigSvg(pct, drops = 3) {
     <defs><clipPath id="pigc"><ellipse cx="125" cy="105" rx="92" ry="66"/></clipPath>
     <linearGradient id="pigg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8cc0"/><stop offset="1" stop-color="#e8307f"/></linearGradient>
     <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd54a"/><stop offset="1" stop-color="#e8960f"/></linearGradient></defs>
-    <g class="pigbody" style="animation-delay:.55s;animation-iteration-count:${n};animation-duration:${gap}s">
+    <g class="pigbody" style="animation-delay:.55s;animation-iteration-count:${Math.min(n, 10)};animation-duration:${(n * gap / Math.min(n, 10)).toFixed(2)}s">
     <path d="M34 104 q-22 -6 -16 -22 q6 -12 14 -2" fill="none" stroke="#e8307f" stroke-width="6" stroke-linecap="round"/>
     <rect x="62" y="150" width="24" height="36" rx="9" fill="#d9246f"/><rect x="160" y="150" width="24" height="36" rx="9" fill="#d9246f"/>
     <rect x="88" y="156" width="22" height="32" rx="9" fill="#e8307f"/><rect x="138" y="156" width="22" height="32" rx="9" fill="#e8307f"/>
     <path d="M70 58 L66 22 L100 44 Z" fill="#e8307f"/><path d="M170 50 L190 16 L198 52 Z" fill="#e8307f"/>
     <ellipse cx="125" cy="105" rx="92" ry="66" fill="url(#pigg)"/>
-    <g clip-path="url(#pigc)"><g class="pigfill" style="--y:${(bot - y).toFixed(1)}px;animation-duration:${(n * gap + 0.8).toFixed(2)}s;animation-delay:.4s">
+    <g clip-path="url(#pigc)"><g class="pigfill" style="--y:${(bot - y).toFixed(1)}px;animation-duration:${(n * gap + 0.3).toFixed(2)}s;animation-delay:.45s">
       <rect x="20" y="${y.toFixed(1)}" width="220" height="${(bot - y + 20).toFixed(1)}" fill="url(#gold)" opacity=".95"/>
       <path d="M20 ${y.toFixed(1)} q27 -7 55 0 t55 0 t55 0 t55 0 v10 h-220 z" fill="#ffe27a"/>${coinsIn.join('')}</g></g>
     <ellipse cx="125" cy="105" rx="92" ry="66" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
@@ -1220,8 +1221,8 @@ function vPig() {
   const C = coins(), G = REWARDS.find(r => r.id === S.rewardGoal) || REWARDS[REWARDS.length - 1];
   let h = `<h2>Salvadanaio</h2>`;
   const pct = G ? C.bal / G.c : 0;
-  h += `<div class="card pigcard">${pigSvg(G ? pct : 0, C.log.filter(x => diff(today(), x.date) < 7).length || 3)}
-    <div class="bal">${coinIco(34)}<b>${C.bal}</b><span>MattCoin</span></div>`;
+  h += `<div class="card pigcard">${pigSvg(G ? pct : 0, C.log.length || 1)}
+    <div class="bal">${coinIco(34)}<b data-count="${C.bal}" data-ms="${Math.round((Math.min(0.38 * Math.max(C.log.length, 1), 3.2) + 0.75) * 1000)}">${C.bal}</b><span>MattCoin</span></div>`;
   if (G) { const miss = G.c - C.bal, wk = C.perWeek > 0 ? Math.ceil(miss / C.perWeek) : null;
     h += `<div class="goalline">Obiettivo: <b>${esc(G.e)} ${esc(G.n)}</b></div>
       <div class="bar gold"><i style="width:${clamp(pct * 100, 0, 100)}%"></i></div>
@@ -1263,6 +1264,8 @@ function render() {
   render.pending = false; render.force = false;
   $('#nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" ${view.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
   $('#main').innerHTML = view.detail ? vDetail(view.detail) : ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, pig: vPig})[view.tab]();
+  const cnt = $('#main [data-count]'); if (cnt && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const to = +cnt.dataset.count, ms = +cnt.dataset.ms, t0 = performance.now() + 450;
+    const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); }
   coinCheck();
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());

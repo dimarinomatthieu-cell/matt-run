@@ -569,13 +569,13 @@ function vOggi() {
         ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
         <div class="row">${statusBtns(t)}</div></div>`;
     }
-    h += `<div class="card"><h3>Dieta di oggi</h3>${macroLine(m)}</div>`;
-    const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
-    h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
-      <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
       h += `<div class="card ${dt.off ? 'restday' : ''}"><div class="small muted">Domani</div><div style="font:600 19px var(--disp)">${dt.off ? '😴 Riposo' : esc(dt.t)}</div>${tags(dt)}</div>`; }
+    const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
+    h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
+      <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
+    h += `<div class="card"><h3>Dieta di oggi</h3>${macroLine(m)}</div>`;
   }
   return h;
 }

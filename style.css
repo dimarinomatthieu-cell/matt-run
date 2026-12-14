@@ -256,3 +256,21 @@ table.coins td.cn{text-align:right;white-space:nowrap;font:700 17px var(--disp);
 table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 .coinpop .sv{display:inline-flex;align-items:center;gap:6px;color:#dfe4ec;margin-left:6px}
 .gear{background:var(--surface);border:1px solid var(--line);border-radius:99px;width:34px;height:34px;font-size:16px;margin-left:8px;display:inline-grid;place-items:center}
+/* profilo, peso, compleanno */
+.avatar{width:38px;height:38px;border-radius:50%;border:1.5px solid var(--acc);background:var(--acc-soft);color:var(--acc-ink);display:inline-grid;place-items:center;margin-left:8px;padding:0;position:relative}
+.avatar.bday::after{content:'🎂';position:absolute;right:-6px;top:-8px;font-size:15px}
+.profhead{display:flex;gap:16px;align-items:center}
+.bigav{width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#ff7eb6,#e8307f);display:grid;place-items:center;font:800 32px var(--disp);color:#fff;flex:none}
+.wtoday{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.wtoday label{margin-top:0}
+.wtr{display:flex;align-items:center;gap:8px;margin:6px 0 4px}
+.wtr input{width:110px;font:700 20px var(--disp);text-align:center}
+.wtr span{font:600 16px var(--disp);color:var(--muted);margin-right:auto}
+.bdaycard{position:relative;overflow:hidden;text-align:center;background:linear-gradient(135deg,#3a1627,#2a1440 60%,#14233a);border-color:var(--acc)}
+.bdaycard .bdy{font-size:46px;animation:bdy 1.4s ease-in-out infinite}
+.bdaycard h3{font-size:24px;margin:4px 0}
+.confetti{position:absolute;inset:0;pointer-events:none}
+.confetti i{position:absolute;top:-12px;width:7px;height:12px;border-radius:2px;opacity:.9;animation:conf 2.8s linear infinite}
+@keyframes conf{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(260px) rotate(540deg);opacity:0}}
+@keyframes bdy{0%,100%{transform:scale(1) rotate(-4deg)}50%{transform:scale(1.12) rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.confetti,.bdaycard .bdy{animation:none!important}.confetti{display:none}}

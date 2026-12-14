@@ -72,7 +72,7 @@ function originalPlan() {
 function defaults() {
   return {
     v: 2,
-    profile: {name: 'Matt', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:30 al km a 180 bpm'},
+    profile: {name: 'Matt', birth: '', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:30 al km a 180 bpm'},
     goal: {dist: 10, sec: 2400, label: '10 km sotto i 40 minuti'},
     plan: originalPlan(),
     tables: {
@@ -612,8 +612,8 @@ function tags(d) { const c = dayCoins(d).tot; return (c && !d.off ? `<span class
 function macroLine(m) { return `<div class="stat"><div><b>${esc(m.p)} g</b><span class="small muted">proteine</span></div><div><b>${esc(m.c)} g</b><span class="small muted">carboidrati</span></div><div><b>${esc(m.f)} g</b><span class="small muted">grassi</span></div></div>${m.note ? `<p class="small muted" style="margin-top:6px">${esc(m.note)}</p>` : ''}`; }
 function header() {
   return `<div class="top"><img src="icons/icon-192.png" alt=""><h1>Matt Run</h1><span class="sp"></span>
-    ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-act="detail" data-k="set">Garmin non collegato</button>`}
-    <button class="gear" data-act="detail" data-k="set" aria-label="Impostazioni">⚙️</button></div>`;
+    ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-tab="altro">Garmin non collegato</button>`}
+    <button class="avatar ${isBday() ? 'bday' : ''}" data-act="detail" data-k="prof" aria-label="Profilo">${PROF_ICO}</button></div>`;
 }
 
 function statusChip(date) { return isSkip(date) ? '<span class="chip skip">Saltato</span>' : isDone(date) ? '<span class="chip ok">Fatto ✓</span>' : ''; }
@@ -699,7 +699,7 @@ function change(a, b, fmt, goodUp, unit = '') { if (a == null || b == null) retu
   return `<span class="${good ? 'okt' : 'hott'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}${unit}</span> <span class="muted">in 3 mesi</span>`; }
 function vDetail(k) {
   if (k.startsWith('day:')) return vDay(k.slice(4));
-  if (k === 'set') return vAltro();
+  if (k === 'prof') return vProf();
   const D = lastDays(91);
   if (k === 'vo2') {
     const g = D.map(d => wv(d, 'vo2')), has = g.some(x => x);
@@ -750,7 +750,7 @@ function vDetail(k) {
 
 function vOggi() {
   const t = today(), L = locate(t), rd = raceDate(), left = diff(rd, t);
-  let h = header();
+  let h = header() + bdayCard();
   h += `<div class="board"><div class="big">${Math.max(left, 0)}</div><div class="lbl">giorni alla gara</div><div class="sub">${esc(S.goal.label)} · ${fmtLong(rd)} · passo ${fp(S.goal.sec / S.goal.dist)}</div>${(() => { const X = nextTest(); if (!X) return ''; const n = diff(X.date, t);
     return `<div class="sub2"><b>${n === 0 ? 'oggi!' : n}</b> ${n === 0 ? '' : n === 1 ? 'giorno' : 'giorni'} al ${esc(X.label)} · ${fmtLong(X.date)}</div>`; })()}</div>`;
   h += topTiles();
@@ -775,7 +775,7 @@ function vOggi() {
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
       <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
-    h += `<div class="card"><h3>Dieta di oggi</h3>${macroLine(m)}</div>`;
+    h += `<div class="card"><h3>Dieta di oggi</h3>${macroLine(m)}${weightToday()}</div>`;
   }
   return h;
 }
@@ -1067,14 +1067,7 @@ function etext(key) {
 
 function vAltro() {
   const p = S.profile;
-  let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>Impostazioni</h2>` + garminCard();
-  h += `<details><summary><span class="wk-title">Profilo e note</span></summary><div class="in">
-    <div class="two"><div><label for="pn">Nome</label><input id="pn" value="${esc(p.name)}"></div><div><label for="ptw">Peso obiettivo (kg)</label><input id="ptw" value="${esc(p.targetWeight)}"></div></div>
-    <label for="prl">Ultima gara di riferimento</label><input id="prl" value="${esc(p.refLabel)}">
-    <div class="two"><div><label for="prk">Distanza (km)</label><input id="prk" inputmode="decimal" value="${p.refKm}"></div><div><label for="prs">Tempo</label><input id="prs" value="${dur(p.refSec)}"></div></div>
-    <label for="pth">Soglia</label><input id="pth" value="${esc(p.threshold)}">
-    <div class="row"><button class="btn sm" data-act="psave">Salva profilo</button></div>
-    ${etext('note')}</div></details>`;
+  let h = `<h2>Impostazioni</h2>` + garminCard();
   h += `<details><summary><span class="wk-title">Installa sul telefono</span></summary><div class="in small">
     <p>In Chrome su Android: apri l'app, tocca i tre puntini › «Installa app» (o «Aggiungi a schermata Home»). Comparirà l'icona rosa di Matt.</p>
     <p>Una volta installata funziona anche offline: scheda e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
@@ -1082,6 +1075,44 @@ function vAltro() {
     <p>I dati sono salvati solo su questo telefono. Esporta un backup ogni tanto (e prima di cambiare telefono).</p>
     <div class="row"><button class="btn sm" data-act="export">Esporta backup</button><label class="btn ghost sm" style="margin:0;display:inline-flex;align-items:center;color:var(--ink)">Importa backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
     <div class="row"><button class="btn danger sm" data-act="reset">Ripristina la scheda originale</button></div></div></details>`;
+  return h;
+}
+const PROF_ICO = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.6 21c.7-4.4 4-6.9 8.4-6.9s7.7 2.5 8.4 6.9" fill="currentColor"/></svg>';
+const lastWeight = () => { const ws = [...S.weights].sort((a, b) => a.date.localeCompare(b.date)); return ws[ws.length - 1] || null; };
+function ageOf(b) { if (!b) return null; const t = today(); let a = +t.slice(0, 4) - +b.slice(0, 4); if (t.slice(5) < b.slice(5)) a--; return a; }
+function isBday() { const b = S.profile.birth; if (!b) return false; const t = today(), md = b.slice(5);
+  if (md === '02-29' && !(+t.slice(0, 4) % 4 === 0 && (+t.slice(0, 4) % 100 !== 0 || +t.slice(0, 4) % 400 === 0))) return t.slice(5) === '02-28';
+  return t.slice(5) === md; }
+function bdayCard() {
+  if (!isBday()) return '';
+  const conf = Array.from({length: 24}, (_, k) => `<i style="left:${(k * 41) % 100}%;animation-delay:${(k % 8) * 0.35}s;background:${['#ff4f9a', '#ffd54a', '#4fd18f', '#7aa7ff', '#fff'][k % 5]}"></i>`).join('');
+  return `<div class="card bdaycard"><div class="confetti">${conf}</div><div class="bdy">🎂</div>
+    <h3>Buon compleanno ${esc(S.profile.name || '')}! 🎉</h3><p>Oggi compi <b>${ageOf(S.profile.birth)} anni</b>. Tanti auguri da Matt Run: goditi la giornata, anche la corsa può aspettare… o farti da regalo!</p></div>`;
+}
+function weightToday() {
+  const t = today(), w = S.weights.find(x => x.date === t), L = lastWeight();
+  const prev = [...S.weights].filter(x => x.date < t).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  const delta = w && prev ? w.kg - prev.kg : null;
+  return `<div class="wtoday"><label for="wtd">⚖️ Peso di oggi</label><div class="wtr"><input id="wtd" inputmode="decimal" value="${w ? String(w.kg).replace('.', ',') : ''}" placeholder="${L ? String(L.kg).replace('.', ',') : '76,5'}"><span>kg</span>
+    <button class="btn sm" data-act="wtoday">${w ? 'Aggiorna' : 'Salva'}</button></div>
+    <div class="small muted">${w ? `Salvato oggi${delta != null ? ` · ${delta > 0 ? '+' : ''}${delta.toFixed(1).replace('.', ',')} kg dal ${fmtD(prev.date)}` : ''}` : L ? `Ultimo: ${String(L.kg).replace('.', ',')} kg il ${fmtD(L.date)}` : 'Pesati la mattina a digiuno.'}</div></div>`;
+}
+function vProf() {
+  const p = S.profile, L = lastWeight(), age = ageOf(p.birth);
+  let h = `<button class="back" data-act="dback">‹ Indietro</button>` + bdayCard();
+  h += `<div class="card profhead"><div class="bigav">${esc((p.name || '?').slice(0, 1).toUpperCase())}</div><div><h2 style="margin:0">${esc(p.name || 'Il tuo nome')}</h2>
+    <div class="muted">${age != null ? age + ' anni' : 'Età non inserita'}${L ? ' · ' + String(L.kg).replace('.', ',') + ' kg' : ''}</div></div></div>`;
+  h += `<div class="card"><div class="tiles" style="grid-template-columns:repeat(3,1fr)"><div class="tile"><div class="small muted">Età</div><b>${age ?? '–'}</b></div><div class="tile"><div class="small muted">Peso</div><b>${L ? String(L.kg).replace('.', ',') : '–'}<small> kg</small></b></div>
+    <div class="tile"><div class="small muted">Nato il</div><b style="font-size:19px">${p.birth ? fmtD(p.birth) + '/' + p.birth.slice(0, 4) : '–'}</b></div></div></div>`;
+  h += `<div class="card"><h3>Modifica</h3>
+    <label for="pfn">Nome</label><input id="pfn" value="${esc(p.name)}">
+    <label for="pfb">Data di nascita</label><input id="pfb" type="date" value="${esc(p.birth || '')}">
+    <label for="pfw">Peso (kg)</label><input id="pfw" inputmode="decimal" value="${L ? String(L.kg).replace('.', ',') : ''}" placeholder="76,5">
+    <p class="small muted">Il peso viene salvato come peso di oggi. Lo puoi aggiornare ogni giorno anche dalla card della dieta in Oggi.</p>
+    <div class="row"><button class="btn" data-act="profsave">Salva</button></div></div>`;
+  const ws = [...S.weights].sort((a, b) => a.date.localeCompare(b.date)).filter(w => diff(today(), w.date) <= 91);
+  if (ws.length >= 2) { const D = lastDays(91), m = Object.fromEntries(ws.map(w => [w.date, w.kg]));
+    h += `<div class="card"><h3>Peso, ultimi 3 mesi</h3>${svgChart({dates: D, h: 150, label: 'Peso', fmt: v => v.toFixed(1), unit: ' kg', lastLabel: true, series: [{v: D.map(d => m[d] ?? null), color: 'var(--acc)', w: 2.4, join: true, dots: true}]})}</div>`; }
   return h;
 }
 function weightInfo() {
@@ -1246,7 +1277,7 @@ function coinCheck() {
 }
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['altro', 'Impostazioni']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }
@@ -1315,6 +1346,12 @@ document.addEventListener('click', e => {
     case 'xsave': S.text[b.dataset.k] = $('#xt').value; view.edit = null; save(); toast('Salvato'); rerender(); break;
     case 'wadd': { const kg = numP($('#wk').value), date = $('#wd').value; if (!(kg > 30)) return toast('Inserisci il peso in kg');
       S.weights = S.weights.filter(w => w.date !== date); S.weights.push({date, kg: Math.round(kg * 10) / 10}); save(); toast('Peso salvato'); rerender(); break; }
+    case 'wtoday': { const kg = numP($('#wtd').value); if (!(kg > 30 && kg < 250)) return toast('Inserisci il peso in kg, per esempio 76,5');
+      S.weights = S.weights.filter(w => w.date !== today()); S.weights.push({date: today(), kg: Math.round(kg * 10) / 10}); save(); toast('Peso salvato'); rerender(); break; }
+    case 'profsave': { const p = S.profile; p.name = $('#pfn').value.trim(); p.birth = $('#pfb').value;
+      const kg = numP($('#pfw').value); const L = lastWeight();
+      if (kg > 30 && kg < 250 && (!L || Math.abs(L.kg - kg) > 0.04)) { S.weights = S.weights.filter(w => w.date !== today()); S.weights.push({date: today(), kg: Math.round(kg * 10) / 10}); }
+      save(); toast('Profilo salvato'); rerender(); break; }
     case 'psave': { const p = S.profile; p.name = $('#pn').value.trim(); p.targetWeight = $('#ptw').value.trim(); p.refLabel = $('#prl').value.trim();
       const k = numP($('#prk').value), s = timeP($('#prs').value); if (k > 0) p.refKm = k; if (s > 0) p.refSec = s; p.threshold = $('#pth').value.trim();
       save(); toast('Profilo salvato'); rerender(); break; }

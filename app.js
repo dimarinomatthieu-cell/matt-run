@@ -88,7 +88,7 @@ function defaults() {
       forza: "Scarico (sett. 4, 8, 12): 2 serie. Penultima settimana: 2 serie con carichi -30%. Settimana della gara: niente forza. Peso giusto: 2 ripetizioni di riserva all'ultima serie. Mai gambe pesanti nei 2 giorni prima di una gara o di un test.",
       note: "Punto di partenza: mezza in 1:27, soglia 4:30 al km a 180 bpm, test recente sui 10 km a 4:56 al km. Il motore c'è: il lavoro è ricostruire la velocità e alzare la soglia verso 4:05-4:10.\nScarichi alle settimane 4, 8 e 12. Test dei 5 km nella 12: se esce intorno a 19:30, il 40 minuti è alla portata.\nSe un dolore peggiora, salta la seduta. Scheda indicativa: non sostituisce un allenatore o un medico dello sport."
     },
-    runs: [], done: {}, weights: [],
+    runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: []
   };
@@ -138,7 +138,8 @@ function dayInfo(w, i) {
 const runsOn = date => S.runs.filter(r => r.date === date);
 function weekRuns(w) { const a = addD(S.plan.start, w * 7), b = addD(a, 6); return S.runs.filter(r => r.date >= a && r.date <= b); }
 const sumKm = rs => rs.reduce((a, r) => a + r.km, 0);
-const isDone = date => !!(S.done[date] || runsOn(date).length);
+const isSkip = date => !!S.skip[date];
+const isDone = date => !isSkip(date) && !!(S.done[date] || runsOn(date).length);
 
 const DIETK = ['rest', 'forza', 'facile', 'qual', 'qualForza', 'lungo', 'garaPre', 'garaPost'];
 function macros(d) {
@@ -155,7 +156,7 @@ function macros(d) {
 /* ---------------- azioni sui dati ---------------- */
 function addRun(r) {
   const id = r.id || ('run_' + r.date.replace(/-/g, '') + '_' + Math.round(r.km * 100) + '_' + Math.round(r.sec));
-  const doc = {id, date: r.date, km: Math.round(r.km * 100) / 100, sec: Math.round(r.sec), hr: r.hr || 0, note: r.note || '', src: r.src || 'manuale', elev: r.elev || 0, race: !!r.race};
+  const doc = {id, date: r.date, km: Math.round(r.km * 100) / 100, sec: Math.round(r.sec), hr: r.hr || 0, note: r.note || '', src: r.src || 'manuale', elev: r.elev || 0, race: !!r.race, load: r.load || 0};
   const i = S.runs.findIndex(x => x.id === id);
   const SY = x => x === 'icu' || x === 'strava';
   if (i >= 0) { if (SY(doc.src)) { S.runs[i] = doc; return 'upd'; } return false; }
@@ -164,7 +165,12 @@ function addRun(r) {
   else if (S.runs.some(x => SY(x.src) && x.date === doc.date && Math.abs(x.km - doc.km) < 0.3)) return false;
   S.runs.push(doc); return true;
 }
-function toggleDone(date) { if (S.done[date]) delete S.done[date]; else S.done[date] = 1; save(); render(); }
+function setStatus(date, st) { // 'done' | 'skip': toccare di nuovo lo stesso stato lo toglie
+  const cur = S.done[date] ? 'done' : S.skip[date] ? 'skip' : '';
+  delete S.done[date]; delete S.skip[date];
+  if (cur !== st) (st === 'done' ? S.done : S.skip)[date] = 1;
+  save(); rerender();
+}
 
 /* ---------------- INTERVALS.ICU (Garmin → Intervals.icu → app) ---------------- */
 const ICU = 'https://intervals.icu/api/v1';
@@ -202,15 +208,30 @@ async function icuSync(manual) {
     // sempre da 10 settimane prima dell'inizio della scheda: prende anche le corse arrivate in ritardo su Intervals.icu
     const oldest = addD(S.plan.start, -70);
     const list = await icuFetch(`/athlete/${icuAth()}/activities?oldest=${oldest}&newest=${addD(today(), 1)}`);
-    let added = 0;
+    let added = 0; const dl = {};
     for (const a of list || []) {
+      const ad = String(a.start_date_local || '').slice(0, 10);
+      if (ad && a.icu_training_load) dl[ad] = (dl[ad] || 0) + a.icu_training_load;
       const km = (a.distance || a.icu_distance || 0) / 1000, sec = a.moving_time || a.elapsed_time || 0;
       if (!/Run/i.test(a.type || '') || !(km > 0) || !(sec > 0)) continue;
       const res = addRun({id: 'icu_' + a.id, date: String(a.start_date_local || '').slice(0, 10), km, sec,
         hr: a.average_heartrate ? Math.round(a.average_heartrate) : 0, note: a.name || '', src: 'icu',
-        elev: Math.round(a.total_elevation_gain || 0), race: !!a.race});
+        elev: Math.round(a.total_elevation_gain || 0), race: !!a.race, load: Math.round(a.icu_training_load || 0)});
       if (res === true) added++;
     }
+    S.dayload = dl;
+    // salute da Garmin (HRV, battiti, sonno, respiro, VO2 Max...)
+    try {
+      const wl = await icuFetch(`/athlete/${icuAth()}/wellness?oldest=${oldest}&newest=${today()}`);
+      const W = {}, map = {hrv: 'hrv', sdnn: 'hrvSDNN', rhr: 'restingHR', shr: 'avgSleepingHR', sleep: 'sleepSecs', score: 'sleepScore', qual: 'sleepQuality',
+        resp: 'respiration', spo2: 'spO2', vo2: 'vo2max', stress: 'stress', ready: 'readiness', steps: 'steps', weight: 'weight', ctl: 'ctl', atl: 'atl'};
+      for (const x of wl || []) {
+        if (!x || !x.id) continue; const o = {};
+        for (const [k, f] of Object.entries(map)) if (typeof x[f] === 'number' && isFinite(x[f]) && x[f] > 0) o[k] = x[f];
+        if (Object.keys(o).length) W[String(x.id).slice(0, 10)] = o;
+      }
+      S.well = W;
+    } catch (e) { /* la salute è facoltativa: le corse sono già salvate */ }
     S.icu.lastSync = Math.floor(Date.now() / 1000); save();
     if (manual || added) toast(added ? `Intervals.icu: ${added} nuove corse` : 'Tutto aggiornato');
   } catch (e) { toast(e.message || 'Sincronizzazione non riuscita', 6000); }
@@ -296,6 +317,115 @@ function analysis() {
   if (easyNow && easyBefore && easyBefore - easyNow > 5) tips.push({k: 'good', t: `Le corse facili sono più veloci di ${Math.round(easyBefore - easyNow)} secondi al km rispetto a 3 settimane fa: segno che la forma sale.`});
   if (!S.runs.length) tips.push({k: '', t: 'Ancora nessuna corsa: collega il Garmin (sezione Corse) o registra le corse a mano per vedere i progressi.'});
   return {best, ref, est, goal10, km4, adher, planned, done, easyNow, easyBefore, tips};
+}
+
+/* ---------------- numeri, grafici, salute ---------------- */
+const mean = a => { a = a.filter(x => x != null && isFinite(x)); return a.length ? a.reduce((p, x) => p + x, 0) / a.length : null; };
+const sdev = a => { a = a.filter(x => x != null && isFinite(x)); if (a.length < 2) return null; const m = mean(a); return Math.sqrt(a.reduce((p, x) => p + (x - m) ** 2, 0) / (a.length - 1)); };
+const lastDays = n => Array.from({length: n}, (_, i) => addD(today(), i - n + 1));
+const wv = (d, k) => (S.well[d] || {})[k] ?? null;
+const roll = (v, n) => v.map((_, i) => mean(v.slice(Math.max(0, i - n + 1), i + 1)));
+const hm = sec => Math.floor(sec / 3600) + 'h' + pad(Math.round(sec % 3600 / 60));
+// VO2max stimato (formula di Daniels) da una prestazione
+function vdot(km, sec) { const t = sec / 60, v = km * 1000 / t;
+  const vo2 = -4.6 + 0.182258 * v + 0.000104 * v * v, pct = 0.8 + 0.1894393 * Math.exp(-0.012778 * t) + 0.2989558 * Math.exp(-0.1932605 * t);
+  return vo2 / pct; }
+
+// grafico SVG generico: linee, punti, barre, fascia di normalità, linea obiettivo
+function svgChart(o) {
+  const W = 340, H = o.h || 130, L = 36, R = 6, T = 8, B = 18, n = o.dates.length;
+  const vals = []; o.series.forEach(se => se.v.forEach(x => x != null && isFinite(x) && vals.push(x)));
+  if (!vals.length) return `<p class="small muted">${o.empty || 'Ancora nessun dato.'}</p>`;
+  if (o.band) vals.push(...o.band); if (o.goal != null) vals.push(o.goal);
+  let mn = Math.min(...vals), mx = Math.max(...vals); if (o.zero) mn = 0; const fixMax = o.max != null;
+  if (mx - mn < 1e-6) { mx += 1; if (!o.zero) mn -= 1; }
+  const pd = (mx - mn) * 0.1; if (!o.zero) mn -= pd; mx = fixMax ? o.max : mx + pd;
+  const X = i => L + (n <= 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const Y = v => { let f = (v - mn) / (mx - mn); if (o.inv) f = 1 - f; return T + (1 - f) * (H - T - B); };
+  const f = o.fmt || (v => Math.round(v));
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(o.label || 'grafico')}">`;
+  const top = o.inv ? mn : mx, bot = o.inv ? mx : mn;
+  s += `<line x1="${L}" x2="${W - R}" y1="${T}" y2="${T}" stroke="var(--line)"/><line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>`;
+  s += `<text x="${L - 4}" y="${T + 4}" font-size="10" text-anchor="end" fill="var(--muted)">${f(top)}</text><text x="${L - 4}" y="${H - B}" font-size="10" text-anchor="end" fill="var(--muted)">${f(bot)}</text>`;
+  if (o.band) { const y1 = Y(o.band[1]), y0 = Y(o.band[0]); s += `<rect x="${L}" width="${W - L - R}" y="${Math.min(y0, y1)}" height="${Math.abs(y0 - y1)}" fill="var(--ok)" opacity=".13"/>`; }
+  if (o.goal != null) s += `<line x1="${L}" x2="${W - R}" y1="${Y(o.goal)}" y2="${Y(o.goal)}" stroke="var(--ok)" stroke-dasharray="5 4" stroke-width="1.4"/><text x="${W - R}" y="${Y(o.goal) - 3}" font-size="10" text-anchor="end" fill="var(--ok)">obiettivo ${f(o.goal)}</text>`;
+  for (const se of o.series) {
+    if (se.bars) { const bw = Math.max(2, (W - L - R) / Math.max(n, 1) * 0.62), y0 = Y(o.zero ? 0 : mn);
+      se.v.forEach((v, i) => { if (v == null) return; const y = Y(v), c = se.colorFn ? se.colorFn(v) : se.color;
+        s += `<rect x="${X(i) - bw / 2}" y="${Math.min(y, y0)}" width="${bw}" height="${Math.max(1, Math.abs(y0 - y))}" rx="1.5" fill="${c}" opacity="${se.op || 1}"/>`; }); continue; }
+    let d = '', pen = false;
+    se.v.forEach((v, i) => { if (v == null || !isFinite(v)) { if (!se.join) pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; });
+    if (se.line !== false && d) s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.w || 2}" stroke-linejoin="round" stroke-linecap="round" ${se.dash ? 'stroke-dasharray="4 3"' : ''}/>`;
+    if (se.dots) se.v.forEach((v, i) => { if (v != null && isFinite(v)) s += `<circle cx="${X(i)}" cy="${Y(v)}" r="${se.r || 2.3}" fill="${se.color}" opacity="${se.op || .9}"/>`; });
+  }
+  const lab = [0, Math.floor((n - 1) / 2), n - 1].filter((x, i, a) => x >= 0 && a.indexOf(x) === i);
+  lab.forEach(i => s += `<text x="${X(i)}" y="${H - 4}" font-size="10" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="var(--muted)">${o.xl ? o.xl(o.dates[i]) : fmtD(o.dates[i])}</text>`);
+  return s + `</svg>${o.legend ? `<div class="legend">${o.legend.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>` : ''}`;
+}
+
+// prestazione di riferimento attuale (la migliore delle ultime 10 settimane, o la gara del profilo)
+function fitness() {
+  const A = analysis();
+  if (A.best) return {km: A.best.run.km, sec: A.best.run.sec, t10: A.best.t10, src: `corsa del ${fmtD(A.best.run.date)} (${A.best.run.km.toFixed(1)} km in ${dur(A.best.run.sec)})`};
+  if (A.ref) return {km: S.profile.refKm, sec: S.profile.refSec, t10: A.ref, src: `${S.profile.refLabel} in ${dur(S.profile.refSec)} (dal profilo)`};
+  return null;
+}
+function vo2Now() {
+  const ds = Object.keys(S.well).filter(d => S.well[d].vo2).sort();
+  if (ds.length) { const d = ds[ds.length - 1], v = S.well[d].vo2, old = ds.filter(x => diff(d, x) >= 28).pop();
+    return {v: Math.round(v), date: d, garmin: true, delta: old ? Math.round(v - S.well[old].vo2) : null}; }
+  const F = fitness(); if (!F) return null;
+  return {v: Math.round(vdot(F.km, F.sec)), garmin: false};
+}
+// curva di miglioramento: per ogni settimana, miglior 10 km stimato nelle 6 settimane precedenti
+function curve() {
+  const rs = S.runs.filter(r => r.km >= 3).sort((a, b) => a.date.localeCompare(b.date));
+  if (!rs.length) return null;
+  const mon = d => addD(d, -((parseD(d).getDay() + 6) % 7));
+  const weeks = []; for (let w = mon(rs[0].date); w <= today(); w = addD(w, 7)) weeks.push(w);
+  const v = weeks.map(w => { const end = addD(w, 6), win = rs.filter(r => r.date <= end && diff(end, r.date) < 42);
+    return win.length ? Math.min(...win.map(r => riegel(r.sec, r.km, 10))) : null; });
+  return {weeks, v};
+}
+
+// incrocio salute + allenamento
+function health() {
+  const D = lastDays(60), last7 = D.slice(-7), base = D.slice(0, -7);
+  const ser = k => D.map(d => wv(d, k));
+  const pick = (ds, k) => ds.map(d => wv(d, k));
+  const H = {has: Object.keys(S.well).length > 0, D};
+  const hb = pick(base, 'hrv'), hbM = mean(hb), hbS = sdev(hb) || (hbM ? hbM * 0.08 : null);
+  H.hrv7 = mean(pick(last7, 'hrv')); H.hrvBase = hbM;
+  H.band = hbM ? [hbM - Math.max(0.5 * hbS, hbM * 0.04), hbM + Math.max(0.5 * hbS, hbM * 0.04)] : null;
+  H.rhr7 = mean(pick(last7, 'rhr')); H.rhrBase = mean(pick(base, 'rhr'));
+  H.score7 = mean(pick(last7, 'score')); H.sleep7 = mean(pick(last7, 'sleep'));
+  H.resp7 = mean(pick(last7, 'resp')); H.respBase = mean(pick(base, 'resp'));
+  H.shr7 = mean(pick(last7, 'shr')); H.shrBase = mean(pick(base, 'shr'));
+  const t = today(), km = (a, b) => sumKm(S.runs.filter(r => diff(t, r.date) >= a && diff(t, r.date) < b));
+  H.km7 = km(0, 7); H.km28 = km(0, 28) / 4; H.acwr = H.km28 > 0 ? H.km7 / H.km28 : null;
+  const f = [];
+  if (H.hrv7 && H.band && H.hrv7 < H.band[0]) f.push(['bad', `HRV sotto la tua norma (${Math.round(H.hrv7)} ms contro ${Math.round(H.hrvBase)} ms)`]);
+  if (H.hrv7 && H.band && H.hrv7 > H.band[1]) f.push(['good', `HRV sopra la tua norma (${Math.round(H.hrv7)} ms): sistema nervoso ben recuperato`]);
+  if (H.rhr7 && H.rhrBase && H.rhr7 - H.rhrBase >= 3) f.push(['bad', `Battiti a riposo più alti del solito (+${Math.round(H.rhr7 - H.rhrBase)} bpm)`]);
+  if (H.rhr7 && H.rhrBase && H.rhrBase - H.rhr7 >= 2) f.push(['good', `Battiti a riposo in calo (${Math.round(H.rhr7 - H.rhrBase)} bpm): segno di forma`]);
+  if (H.score7 && H.score7 < 65) f.push(['bad', `Sonno scarso: punteggio medio ${Math.round(H.score7)} negli ultimi 7 giorni`]);
+  else if (H.sleep7 && H.sleep7 < 6.5 * 3600) f.push(['bad', `Dormi poco: ${hm(H.sleep7)} a notte in media`]);
+  else if (H.score7 && H.score7 >= 80) f.push(['good', `Sonno ottimo: punteggio medio ${Math.round(H.score7)}`]);
+  if (H.resp7 && H.respBase && H.resp7 - H.respBase >= 1) f.push(['bad', `Respiri notturni in aumento (+${(H.resp7 - H.respBase).toFixed(1)} al minuto): può essere stanchezza o un malanno in arrivo`]);
+  if (H.acwr && H.acwr > 1.3) f.push(['bad', `Carico in salita rapida: ${H.km7.toFixed(0)} km negli ultimi 7 giorni contro una media di ${H.km28.toFixed(0)}`]);
+  const neg = f.filter(x => x[0] === 'bad').length;
+  H.flags = f;
+  H.level = !H.has ? 'none' : neg >= 2 ? 'red' : neg === 1 ? 'amber' : 'green';
+  H.title = {none: 'Nessun dato di salute', red: 'Stress elevato', amber: 'Attenzione', green: 'Buon recupero'}[H.level];
+  H.emoji = {none: '❔', red: '🔴', amber: '🟠', green: '🟢'}[H.level];
+  H.advice = {none: '', red: 'Il corpo segnala affaticamento. Trasforma la prossima seduta di qualità in una corsa facile o in riposo, e dai priorità al sonno.',
+    amber: 'Un segnale di stanchezza: fai la seduta prevista ma senza forzare i ritmi, e ascolta le sensazioni.',
+    green: 'Il corpo sta assorbendo bene il carico: puoi seguire la scheda come prevista.'}[H.level];
+  // tendenza su 8 settimane: prime 2 contro ultime 2
+  const D56 = D.slice(-56), a = D56.slice(0, 14), b = D56.slice(-14);
+  const tr = k => { const x = mean(pick(a, k)), y = mean(pick(b, k)); return x && y ? y - x : null; };
+  H.trHrv = tr('hrv'); H.trRhr = tr('rhr'); H.trScore = tr('score');
+  return H;
 }
 
 /* ---------------- GENERATORE DI SCHEDE ---------------- */
@@ -402,28 +532,45 @@ function header() {
     ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-tab="corse">Garmin non collegato</button>`}</div>`;
 }
 
+function statusChip(date) { return isSkip(date) ? '<span class="chip skip">Saltato</span>' : isDone(date) ? '<span class="chip ok">Fatto ✓</span>' : ''; }
+function statusBtns(date, sm) {
+  const c = sm ? ' sm' : '';
+  return `<button class="btn${c} ${isDone(date) ? '' : 'alt'}" data-act="done" data-date="${date}">${isDone(date) ? '✓ Fatto' : 'Fatto'}</button>
+    <button class="btn${c} ${isSkip(date) ? 'skipon' : 'ghost'}" data-act="skip" data-date="${date}">${isSkip(date) ? '✕ Saltato' : 'Saltato'}</button>`;
+}
+function vo2Badge() {
+  const V = vo2Now(); if (!V) return '';
+  const delta = V.delta ? `<span class="up">${V.delta > 0 ? '▲' : '▼'} ${Math.abs(V.delta)}</span>` : '';
+  return `<button class="vo2" data-tab="salute"><span class="ic">🫀</span><span><span class="k">VO2 Max</span><b>${V.v}</b>${delta}</span>
+    <span class="small muted">${V.garmin ? 'aggiornato ' + fmtD(V.date) + ' · Garmin' : 'stimato dalle tue corse'}</span></button>`;
+}
 function vOggi() {
   const t = today(), L = locate(t), rd = raceDate(), left = diff(rd, t);
   let h = header();
   h += `<div class="board"><div class="big">${Math.max(left, 0)}</div><div class="lbl">giorni alla gara</div><div class="sub">${esc(S.goal.label)} · ${fmtLong(rd)} · passo ${fp(S.goal.sec / S.goal.dist)}</div></div>`;
+  const Hh = health();
+  h += `<div class="minirow">${vo2Badge()}${Hh.has ? `<button class="vo2" data-tab="salute"><span class="ic">${Hh.emoji}</span><span><span class="k">Recupero</span><b style="font-size:20px">${Hh.title}</b></span><span class="small muted">${Hh.hrv7 ? 'HRV ' + Math.round(Hh.hrv7) + ' ms' : ''}${Hh.score7 ? ' · sonno ' + Math.round(Hh.score7) : ''}</span></button>` : ''}</div>`;
   if (L.before) h += `<div class="card"><h3>Si parte ${fmtLong(S.plan.start)}</h3><p class="muted">Mancano ${-L.d} giorni. Fino ad allora solo corse facili e riposo.</p></div>`;
   else if (L.after) h += `<div class="card"><h3>La scheda è finita</h3><p class="muted">Vai su Progressi per vedere com'è andata e creare la prossima scheda.</p><div class="row"><button class="btn" data-tab="prog">Crea la prossima scheda</button></div></div>`;
   else {
     const d = dayInfo(L.w, L.i), rs = runsOn(t), m = macros(d);
-    h += `<div class="card"><div class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(S.plan.weeks[L.w].phase)}${S.plan.weeks[L.w].deload ? ' · scarico' : ''}</div>
-      <div class="session">${esc(d.t)}</div>${tags(d)}${isDone(t) ? '<span class="chip ok">Fatta</span>' : ''}
-      ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
-      <div class="row">
-        <button class="btn" data-act="log" data-date="${t}">Registra a mano</button>
-        <button class="btn alt" data-act="done" data-date="${t}">${S.done[t] ? 'Togli la spunta' : 'Segna come fatta'}</button>
-        <button class="btn ghost" data-act="eday" data-w="${L.w}" data-i="${L.i}">Modifica</button>
-      </div></div>`;
+    const wk = `<div class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(S.plan.weeks[L.w].phase)}${S.plan.weeks[L.w].deload ? ' · scarico' : ''}</div>`;
+    if (d.off) {
+      h += `<div class="card restday"><div class="restemoji" aria-hidden="true">😴</div>${wk}<div class="session">Giorno di riposo</div>
+        <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p></div>`;
+    } else {
+      h += `<div class="card ${d.rest ? 'restday' : ''}">${d.rest ? '<div class="restemoji" aria-hidden="true">🧘</div>' : ''}${wk}
+        <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${tags(d)}${statusChip(t)}
+        ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
+        <div class="row">${statusBtns(t)}</div></div>`;
+    }
     h += `<div class="card"><h3>Dieta di oggi</h3>${macroLine(m)}</div>`;
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
       <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
     const tom = locate(addD(t, 1));
-    if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i); h += `<div class="card"><div class="small muted">Domani</div><div style="font:600 19px var(--disp)">${esc(dt.t)}</div>${tags(dt)}</div>`; }
+    if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
+      h += `<div class="card ${dt.off ? 'restday' : ''}"><div class="small muted">Domani</div><div style="font:600 19px var(--disp)">${dt.off ? '😴 Riposo' : esc(dt.t)}</div>${tags(dt)}</div>`; }
   }
   return h;
 }
@@ -438,14 +585,13 @@ function vSett() {
   h += `<div class="card" style="margin-top:6px"><div class="bar"><i style="width:${Math.min(100, k / W.km * 100)}%"></i></div><div class="small muted">${k.toFixed(1)} km fatti su circa ${W.km} previsti</div></div>`;
   for (let i = 0; i < 7; i++) {
     const date = addD(S.plan.start, w * 7 + i), d = dayInfo(w, i), rs = runsOn(date), done = isDone(date);
-    h += `<div class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${d.off ? 'rest' : ''}">
+    h += `<div class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}">
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}</span></div>
-      <div class="lt">${esc(d.t)}</div>${tags(d)}
+      <div class="lt">${d.off ? '😴 Riposo' : d.rest ? '🧘 ' + esc(d.t) : esc(d.t)}</div>${tags(d)}${statusChip(date)}
       ${rs.length ? `<div class="small"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
-      ${d.off ? '' : `<button class="btn alt sm" data-act="log" data-date="${date}">Registra</button>
-      <button class="btn ghost sm" data-act="done" data-date="${date}">${S.done[date] ? 'Togli spunta' : 'Fatta'}</button>`}
+      ${d.off ? '' : statusBtns(date, true)}
       <button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button></div>
     </div>`;
   }
@@ -488,6 +634,27 @@ function chart() {
   return s + `</svg><div class="small muted">Contorno: km previsti. Pieno: km fatti. In basso il numero della settimana.</div>`;
 }
 
+function improveCorse() {
+  const rs = S.runs.filter(r => r.km >= 3).sort((a, b) => a.date.localeCompare(b.date));
+  if (rs.length < 2) return '<p class="small muted">Servono almeno 2 corse per vedere il miglioramento.</p>';
+  const hrR = rs.filter(r => r.hr > 0), eff = hrR.map(r => (r.km * 1000) / (r.sec / 60) / r.hr);
+  let h = '';
+  if (hrR.length >= 2) {
+    const a = mean(eff.slice(0, Math.min(5, Math.ceil(eff.length / 2)))), b = mean(eff.slice(-Math.min(5, Math.ceil(eff.length / 2)))), ch = (b - a) / a * 100;
+    h += `<p class="small"><b>Efficienza aerobica</b>: quanti metri percorri con un battito del cuore. Se sale, corri più veloce allo stesso sforzo.</p>
+      ${svgChart({dates: hrR.map(r => r.date), label: 'Metri per battito', fmt: v => v.toFixed(2), series: [{v: eff, color: 'var(--acc)', dots: true, line: false}, {v: roll(eff, 5), color: 'var(--ink)', w: 2}],
+        legend: [['var(--acc)', 'singola corsa'], ['var(--ink)', 'media mobile']]})}
+      <p class="small ${ch >= 0 ? 'okt' : 'hott'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(1)}% rispetto alle prime corse (${b.toFixed(2)} m/battito)</p>`;
+  }
+  // passo medio per settimana (più in alto = più veloce)
+  const mon = d => addD(d, -((parseD(d).getDay() + 6) % 7));
+  const wk = []; for (let w = mon(rs[0].date); w <= today(); w = addD(w, 7)) wk.push(w);
+  const pv = wk.map(w => { const x = rs.filter(r => r.date >= w && r.date <= addD(w, 6)); return x.length ? x.reduce((p, r) => p + r.sec, 0) / sumKm(x) : null; });
+  h += `<p class="small" style="margin-top:10px"><b>Passo medio per settimana</b> (in alto = più veloce)</p>
+    ${svgChart({dates: wk, label: 'Passo medio settimanale', inv: true, fmt: fp, series: [{v: pv, color: 'var(--acc)', dots: true, w: 2.2}]})}`;
+  return h;
+}
+
 function vCorse() {
   const rs = [...S.runs].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const t = today(), last7 = sumKm(rs.filter(r => diff(t, r.date) >= 0 && diff(t, r.date) < 7));
@@ -513,6 +680,7 @@ function vCorse() {
       <p class="small muted" style="margin-top:8px">La chiave resta solo su questo telefono.</p></div>`;
   }
   h += `<div class="card"><div class="stat"><div><b>${rs.length}</b><span class="small muted">corse</span></div><div><b>${sumKm(rs).toFixed(0)}</b><span class="small muted">km totali</span></div><div><b>${last7.toFixed(0)}</b><span class="small muted">km ultimi 7 giorni</span></div></div></div>
+  <div class="card"><h3>Il tuo miglioramento</h3>${improveCorse()}</div>
   <div class="card"><h3>Km per settimana della scheda</h3>${chart()}</div>
   <details id="form" ${view.prefill ? 'open' : ''}><summary><span class="wk-title">Registra a mano</span></summary><div class="in">
     <div class="two"><div><label for="fd">Data</label><input id="fd" type="date" value="${esc(pf.date)}"></div>
@@ -526,12 +694,11 @@ function vCorse() {
     <label for="fc">File CSV</label><input id="fc" type="file" accept=".csv,text/csv"></div></details>
   <div class="card"><h3>Le tue corse</h3>`;
   if (!rs.length) h += `<p class="muted">Ancora nessuna corsa.</p>`;
-  rs.slice(0, 80).forEach(r => {
-    h += `<div class="run"><div><b>${fmtLong(r.date)}</b>${r.note ? ` · ${esc(r.note)}` : ''}<div class="small muted">${r.km.toFixed(2)} km · ${dur(r.sec)}${r.hr ? ` · ${r.hr} bpm` : ''}${r.elev ? ` · +${r.elev} m` : ''} · ${r.src === 'icu' ? 'Garmin (Intervals.icu)' : r.src === 'strava' ? 'Strava' : r.src === 'garmin' ? 'CSV Garmin' : 'a mano'}${r.race ? ' · gara' : ''}</div></div>
+  const runRow = r => `<div class="run"><div><b>${fmtLong(r.date)}</b>${r.note ? ` · ${esc(r.note)}` : ''}<div class="small muted">${r.km.toFixed(2)} km · ${dur(r.sec)}${r.hr ? ` · ${r.hr} bpm` : ''}${r.elev ? ` · +${r.elev} m` : ''} · ${r.src === 'icu' ? 'Garmin (Intervals.icu)' : r.src === 'strava' ? 'Strava' : r.src === 'garmin' ? 'CSV Garmin' : 'a mano'}${r.race ? ' · gara' : ''}</div></div>
       <div class="p">${pace(r.sec, r.km)}<div class="small muted" style="font:400 12px var(--body)">al km</div></div>
       <div></div><div style="text-align:right"><button class="btn link" data-act="delrun" data-id="${esc(r.id)}" aria-label="Elimina la corsa del ${fmtD(r.date)}">Elimina</button></div></div>`;
-  });
-  if (rs.length > 80) h += `<p class="small muted">Mostro le ultime 80 su ${rs.length}.</p>`;
+  h += rs.slice(0, 15).map(runRow).join('');
+  if (rs.length > 15) h += `<details style="margin-top:8px"><summary><span class="wk-title">Tutte le corse (${rs.length})</span></summary><div class="in">${rs.slice(15).map(runRow).join('')}</div></details>`;
   return h + `</div>`;
 }
 
@@ -548,8 +715,96 @@ function vProg() {
     ${A.easyNow ? `<p class="small muted">Passo medio delle corse facili: ${fp(A.easyNow)} al km${A.easyBefore ? ` (3 settimane fa ${fp(A.easyBefore)})` : ''}.</p>` : ''}
     ${A.tips.map(t => `<div class="tip ${t.k}">${esc(t.t)}${t.act ? `<div class="row" style="margin-top:6px"><button class="btn sm" data-act="genpre" data-k="${t.act}">Prepara la nuova scheda</button></div>` : ''}</div>`).join('')}
   </div>`;
+  const F = fitness();
+  if (F) {
+    const pr = [[5, '5 km'], [10, '10 km'], [21.0975, 'Mezza'], [42.195, 'Maratona']].map(([k, l]) => [l, riegel(F.sec, F.km, k), k]);
+    const V = vo2Now();
+    h += `<div class="card"><h3>Le tue previsioni di gara</h3><div class="preds">${pr.map(([l, t, k]) => `<div><span class="small muted">${l}</span><b>${dur(t)}</b><span class="small muted">${fp(t / k)}/km</span></div>`).join('')}</div>
+      <p class="small muted" style="margin-top:8px">Calcolate dalla ${esc(F.src)}${V ? ` · VO2 Max ${V.v}${V.garmin ? ' (Garmin)' : ' (stimato)'}` : ''}. La maratona è indicativa: dipende molto dai lunghi fatti.</p>`;
+    const C = curve();
+    if (C && C.v.filter(x => x).length >= 1) h += `<p class="small" style="margin-top:10px"><b>Curva di miglioramento</b>: tempo stimato sui 10 km settimana dopo settimana (in alto = più veloce)</p>
+      ${svgChart({dates: C.weeks, label: 'Curva di miglioramento 10 km', inv: true, fmt: dur, goal: A.goal10, join: true, series: [{v: C.v, color: 'var(--acc)', dots: true, w: 2.4, join: true}]})}`;
+    h += `</div>`;
+  }
   h += genForm(A);
   return h;
+}
+
+function tile(label, val, sub, cls = '') { return `<div class="tile ${cls}"><span class="small muted">${label}</span><b>${val}</b><span class="small muted">${sub || ''}</span></div>`; }
+function dlt(a, b, unit, goodDown, dec = 0) { if (a == null || b == null) return ''; const d = a - b; if (Math.abs(d) < (dec ? 0.05 : 0.5)) return 'come al solito';
+  const good = goodDown ? d < 0 : d > 0; return `<span class="${good ? 'okt' : 'hott'}">${d > 0 ? '+' : ''}${d.toFixed(dec)}${unit}</span> vs norma`; }
+function vSalute() {
+  const H = health();
+  let h = `<h2>Salute</h2>`;
+  if (!H.has) {
+    return h + `<div class="card"><h3>Ancora nessun dato di salute</h3><p class="small">I dati arrivano da Garmin attraverso Intervals.icu: HRV notturna, battiti a riposo, sonno e punteggio del sonno, respirazione, SpO2, VO2 Max.</p>
+      <ol class="steps"><li>${syncOn() ? 'Intervals.icu è collegato.' : 'Collega prima Intervals.icu nella sezione Corse.'}</li>
+      <li>In Intervals.icu › Connessioni › Garmin controlla che sia attivo anche l'invio dei dati di salute (wellness).</li>
+      <li>Torna qui e tocca «Sincronizza ora» in Corse. I dati della notte arrivano dopo che l'orologio si sincronizza al mattino.</li></ol></div>`;
+  }
+  const D = H.D.slice(-42), last = [...H.D].reverse().find(d => S.well[d]) || today(), w = S.well[last] || {};
+  h += `<div class="card status ${H.level}"><h3>${H.emoji} ${H.title}</h3>
+    <p class="small">${H.advice}</p>${H.flags.map(([k, t]) => `<div class="tip ${k === 'bad' ? 'warn' : 'good'}">${esc(t)}</div>`).join('')}
+    ${H.acwr ? `<p class="small muted" style="margin-top:8px">Carico: ${H.km7.toFixed(0)} km negli ultimi 7 giorni, media ${H.km28.toFixed(0)} km a settimana nelle ultime 4.</p>` : ''}</div>`;
+  h += `<div class="card"><h3>Ultima notte <span class="small muted">${fmtLong(last)}</span></h3><div class="tiles">
+    ${tile('HRV notturna', w.hrv ? Math.round(w.hrv) + ' ms' : '–', dlt(w.hrv, H.hrvBase, ' ms', false))}
+    ${tile('FC a riposo', w.rhr ? Math.round(w.rhr) + ' bpm' : '–', dlt(w.rhr, H.rhrBase, '', true))}
+    ${tile('Punteggio sonno', w.score ? Math.round(w.score) : '–', w.qual ? 'qualità ' + w.qual + '/4' : '')}
+    ${tile('Ore di sonno', w.sleep ? hm(w.sleep) : '–', '')}
+    ${tile('FC nel sonno', w.shr ? Math.round(w.shr) + ' bpm' : '–', dlt(w.shr, H.shrBase, '', true))}
+    ${tile('Respiri', w.resp ? w.resp.toFixed(1) + '/min' : '–', dlt(w.resp, H.respBase, '', true, 1))}
+    ${w.spo2 ? tile('SpO2', Math.round(w.spo2) + '%', '') : ''}${w.vo2 ? tile('VO2 Max', Math.round(w.vo2), 'Garmin') : ''}${w.stress ? tile('Stress', Math.round(w.stress), '') : ''}
+  </div></div>`;
+  const v = k => D.map(d => wv(d, k));
+  const hrv = v('hrv');
+  h += `<div class="card"><h3>HRV notturna</h3><p class="small muted">Media della notte, con la media dei 7 giorni (bianca) e la tua fascia normale (verde). Sopra o dentro la fascia = recupero buono; sotto per più giorni = stress.</p>
+    ${svgChart({dates: D, label: 'HRV', band: H.band, series: [{v: hrv, color: 'var(--acc)', dots: true, line: false}, {v: roll(hrv, 7), color: 'var(--ink)', w: 2, join: true}], fmt: v => Math.round(v), empty: 'Garmin non ha ancora mandato l\'HRV.'})}
+    ${H.trHrv != null ? `<p class="small">Tendenza 8 settimane: <span class="${H.trHrv >= 0 ? 'okt' : 'hott'}">${H.trHrv >= 0 ? '▲' : '▼'} ${Math.abs(H.trHrv).toFixed(0)} ms</span></p>` : ''}</div>`;
+  const rhr = v('rhr'), shr = v('shr');
+  h += `<div class="card"><h3>Battiti</h3>${svgChart({dates: D, label: 'Battiti a riposo e nel sonno', series: [{v: rhr, color: 'var(--acc)', dots: true, w: 2, join: true}, {v: shr, color: '#7aa2ff', w: 1.6, dash: true, join: true}],
+    legend: [['var(--acc)', 'a riposo'], ['#7aa2ff', 'media nel sonno']]})}
+    ${H.trRhr != null ? `<p class="small">Tendenza 8 settimane a riposo: <span class="${H.trRhr <= 0 ? 'okt' : 'hott'}">${H.trRhr > 0 ? '+' : ''}${H.trRhr.toFixed(1)} bpm</span> ${H.trRhr <= 0 ? '(il cuore lavora meno a riposo: bene)' : ''}</p>` : ''}</div>`;
+  const sc = v('score'), sl = v('sleep').map(x => x ? x / 3600 : null);
+  h += `<div class="card"><h3>Sonno</h3><p class="small muted">Punteggio di tutte le notti: verde da 80 in su, rosa 60-79, arancione sotto 60.</p>
+    ${svgChart({dates: D, label: 'Punteggio del sonno', zero: true, max: 100, series: [{v: sc, bars: true, colorFn: x => x >= 80 ? 'var(--ok)' : x >= 60 ? 'var(--acc)' : 'var(--hot)'}], empty: 'Garmin non ha ancora mandato il punteggio del sonno.'})}
+    <p class="small" style="margin-top:8px"><b>Ore di sonno</b></p>${svgChart({dates: D, h: 100, label: 'Ore di sonno', zero: true, fmt: v => v.toFixed(1) + 'h', series: [{v: sl, bars: true, color: '#7aa2ff', op: .85}]})}
+    ${H.score7 ? `<p class="small">Media 7 notti: punteggio ${Math.round(H.score7)}${H.sleep7 ? ', ' + hm(H.sleep7) + ' a notte' : ''}.</p>` : ''}</div>`;
+  const rp = v('resp');
+  if (rp.some(x => x)) h += `<div class="card"><h3>Respiri nel sonno</h3>${svgChart({dates: D, h: 100, label: 'Respiri al minuto', fmt: v => v.toFixed(1), series: [{v: rp, color: '#5fd3c6', dots: true, w: 1.8, join: true}]})}</div>`;
+  // incrocio con la scheda
+  const cw = currentWeek(), L = locate(today()); let rows = '';
+  const wkDates = w => Array.from({length: 7}, (_, i) => addD(S.plan.start, w * 7 + i));
+  const kmW = [], hrvW = [], lbl = [];
+  for (let w = Math.max(0, cw - 7); w <= cw && !L.before; w++) {
+    const ds = wkDates(w), km = sumKm(weekRuns(w)), hv = mean(ds.map(d => wv(d, 'hrv'))), rh = mean(ds.map(d => wv(d, 'rhr'))), sq = mean(ds.map(d => wv(d, 'score')));
+    const pv = w > 0 ? mean(wkDates(w - 1).map(d => wv(d, 'hrv'))) : null, pk = w > 0 ? sumKm(weekRuns(w - 1)) : null;
+    let verdict = '–';
+    if (hv && pv) { const dh = (hv - pv) / pv;
+      verdict = dh <= -0.06 ? (pk != null && km > pk ? '⚠️ carico assorbito male' : '⚠️ stanchezza') : dh >= 0.03 ? (pk != null && km >= pk ? '✅ adattamento positivo' : '✅ recupero') : '➖ stabile'; }
+    rows += `<tr><td>${w + 1}${S.plan.weeks[w].deload ? ' <span class="small muted">scarico</span>' : ''}</td><td class="n">${km.toFixed(0)}/${S.plan.weeks[w].km}</td><td class="n">${hv ? Math.round(hv) : '–'}</td><td class="n">${rh ? Math.round(rh) : '–'}</td><td class="n">${sq ? Math.round(sq) : '–'}</td><td>${verdict}</td></tr>`;
+    lbl.push(addD(S.plan.start, w * 7)); kmW.push(km); hrvW.push(hv);
+  }
+  if (rows) {
+    h += `<div class="card"><h3>Salute e scheda a confronto</h3><p class="small muted">Per ogni settimana: km fatti/previsti, HRV media, FC a riposo, punteggio sonno. Se l'HRV scende mentre i km salgono, il carico è troppo; se resta stabile o sale, ti stai adattando.</p>
+      <div class="tw"><table><thead><tr><th>Sett.</th><th class="n">Km</th><th class="n">HRV</th><th class="n">FC</th><th class="n">Sonno</th><th>Lettura</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="small" style="margin-top:10px"><b>Km (barre) e HRV (linea)</b></p>
+      ${dual(lbl, kmW, hrvW)}</div>`;
+  }
+  return h;
+}
+// barre km + linea HRV su due scale
+function dual(dates, km, hv) {
+  const n = dates.length, W = 340, H = 130, L = 30, R = 30, T = 8, B = 18;
+  const mk = Math.max(10, ...km), hvs = hv.filter(x => x), hmn = hvs.length ? Math.min(...hvs) * 0.9 : 0, hmx = hvs.length ? Math.max(...hvs) * 1.1 : 1;
+  const X = i => L + (n <= 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1)), bw = Math.max(4, (W - L - R) / Math.max(n, 1) * 0.5);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Km e HRV per settimana">`;
+  km.forEach((k, i) => { const h = k / mk * (H - T - B); s += `<rect x="${X(i) - bw / 2}" y="${H - B - h}" width="${bw}" height="${Math.max(1, h)}" rx="2" fill="var(--acc)" opacity=".55"/>`; });
+  let d = ''; hv.forEach((v, i) => { if (!v) return; const y = T + (1 - (v - hmn) / (hmx - hmn)) * (H - T - B); d += (d ? 'L' : 'M') + X(i) + ' ' + y; s += `<circle cx="${X(i)}" cy="${y}" r="3" fill="var(--ink)"/>`; });
+  if (d) s += `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  s += `<text x="${L - 4}" y="${T + 4}" font-size="10" text-anchor="end" fill="var(--acc)">${Math.round(mk)} km</text>`;
+  if (hvs.length) s += `<text x="${W - R + 4}" y="${T + 4}" font-size="10" fill="var(--ink)">${Math.round(hmx)} ms</text>`;
+  dates.forEach((x, i) => s += `<text x="${X(i)}" y="${H - 4}" font-size="10" text-anchor="middle" fill="var(--muted)">S${diff(x, S.plan.start) / 7 + 1}</text>`);
+  return s + '</svg>';
 }
 
 function genForm(A) {
@@ -671,13 +926,13 @@ $('#dlgf').addEventListener('click', e => {
 });
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['piano', 'Scheda'], ['corse', 'Corse'], ['prog', 'Progressi'], ['altro', 'Dieta+']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Sett.'], ['piano', 'Scheda'], ['corse', 'Corse'], ['salute', 'Salute'], ['prog', 'Progressi'], ['altro', 'Dieta+']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }
   render.pending = false; render.force = false;
   $('#nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" ${view.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
-  $('#main').innerHTML = ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, prog: vProg, altro: vAltro})[view.tab]();
+  $('#main').innerHTML = ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro})[view.tab]();
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());
     if (r.err) toast(r.err); else { toast(`Importate ${r.added} corse. Già presenti: ${r.dup}. Saltate: ${r.skip}.`); render.force = true; render(); } };
@@ -695,7 +950,8 @@ document.addEventListener('click', e => {
   const act = b.dataset.act;
   switch (act) {
     case 'wk': view.wk = clamp((view.wk ?? currentWeek()) + Number(b.dataset.n), 0, NW() - 1); rerender(); break;
-    case 'done': toggleDone(b.dataset.date); break;
+    case 'done': setStatus(b.dataset.date, 'done'); break;
+    case 'skip': setStatus(b.dataset.date, 'skip'); break;
     case 'log': view.prefill = {date: b.dataset.date}; view.tab = 'corse'; rerender(); setTimeout(() => $('#form')?.scrollIntoView({behavior: 'smooth'}), 50); break;
     case 'eday': dlgDay(+b.dataset.w, +b.dataset.i); break;
     case 'eweek': dlgWeek(+b.dataset.w); break;

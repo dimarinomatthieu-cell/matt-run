@@ -1035,4 +1035,10 @@ document.addEventListener('click', e => {
 render();
 if (syncOn() && Date.now() / 1000 - S.icu.lastSync > 1800) icuSync(false);
 window.addEventListener('online', () => { if (syncOn()) icuSync(false); });
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) {
+  // quando arriva una versione nuova dell'app, ricarica da sola (una volta)
+  const had = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {}));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); });
+}

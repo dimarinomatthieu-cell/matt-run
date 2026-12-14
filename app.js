@@ -199,8 +199,8 @@ async function icuSync(manual) {
   if (!navigator.onLine) { if (manual) toast('Sei offline: sincronizzo quando torna la rete'); return; }
   view.syncing = true; render();
   try {
-    // prima volta: da 10 settimane prima dell'inizio della scheda; poi dall'ultima sincronizzazione (3 giorni di margine)
-    const oldest = S.icu.lastSync ? ymd(new Date((S.icu.lastSync - 3 * 86400) * 1000)) : addD(S.plan.start, -70);
+    // sempre da 10 settimane prima dell'inizio della scheda: prende anche le corse arrivate in ritardo su Intervals.icu
+    const oldest = addD(S.plan.start, -70);
     const list = await icuFetch(`/athlete/${icuAth()}/activities?oldest=${oldest}&newest=${addD(today(), 1)}`);
     let added = 0;
     for (const a of list || []) {

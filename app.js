@@ -684,7 +684,6 @@ function vDay(date) {
       <p class="small muted" style="margin-top:8px">Carichi della fase «${esc(W.phase)}» (colonna «${esc(T.head[F.col] || '')}»). Peso giusto: 2 ripetizioni di riserva all'ultima serie. Modifichi gli esercizi in Dieta+.</p></div>`;
   }
   h += `<div class="card"><div class="row" style="margin-top:0">${statusBtns(date)}<button class="btn ghost" data-act="eday" data-w="${L.w}" data-i="${L.i}">Modifica</button></div></div>`;
-  h += `<div class="card"><h3>Dieta del giorno</h3>${macroLine(macros(d))}</div>`;
   return h;
 }
 
@@ -1043,7 +1042,7 @@ function genForm(A) {
       h += `<details><summary><span class="wk-title">Anteprima settimane</span></summary><div class="in">${r.plan.weeks.map((W, w) => `<p style="margin-top:8px"><b>Settimana ${w + 1}</b> · ${esc(W.phase)}${W.deload ? ' · scarico' : ''} · circa ${W.km} km</p>${W.days.map((d, i) => isRest(d.t) && !d.fa && !d.fb ? '' : `<div class="small">${DAYN[i]}: ${esc(d.t)}${d.fa ? ' + ' + esc(d.fa) : ''}${d.fb ? ' · ' + esc(d.fb) : ''}</div>`).join('')}`).join('')}</div></details>`;
       h += `<details><summary><span class="wk-title">Nuovi ritmi</span></summary><div class="in">${table(['Tipo', 'Passo al km'], r.ritmi)}</div></details>`;
       h += `<div class="row"><button class="btn" data-act="genapply">Usa questa scheda</button><button class="btn ghost" data-act="gencancel">Annulla</button></div>
-        <p class="small muted" style="margin-top:6px">La scheda attuale viene archiviata e la puoi ripristinare. Corse, dieta e forza restano.</p>`;
+        <p class="small muted" style="margin-top:6px">La scheda attuale viene archiviata e la puoi ripristinare. Corse e forza restano.</p>`;
     }
   }
   return h + `</div>`;
@@ -1066,9 +1065,7 @@ function etext(key) {
 
 function vAltro() {
   const p = S.profile;
-  let h = `<h2>Dieta, forza e info</h2>` + garminCard();
-  h += `<details open><summary><span class="wk-title">Dieta</span><span class="small muted">macro in grammi</span></summary><div class="in">${etable('dieta', [1, 2, 3])}${etext('dieta')}
-    <p class="small muted" style="margin-top:8px">La schermata Oggi mostra in automatico i macro giusti in base alla seduta del giorno.</p></div></details>`;
+  let h = `<h2>Forza e info</h2>` + garminCard();
   h += `<details><summary><span class="wk-title">Peso</span><span class="small muted">${S.weights.length ? S.weights[S.weights.length - 1].kg + ' kg' : ''}</span></summary><div class="in">
     <div class="two"><div><label for="wd">Data</label><input id="wd" type="date" value="${today()}"></div><div><label for="wk">Peso (kg)</label><input id="wk" inputmode="decimal" placeholder="76,5"></div></div>
     <div class="row"><button class="btn sm" data-act="wadd">Salva peso</button></div>
@@ -1087,7 +1084,7 @@ function vAltro() {
     ${etext('note')}</div></details>`;
   h += `<details><summary><span class="wk-title">Installa sul telefono</span></summary><div class="in small">
     <p>In Chrome su Android: apri l'app, tocca i tre puntini › «Installa app» (o «Aggiungi a schermata Home»). Comparirà l'icona rosa di Matt.</p>
-    <p>Una volta installata funziona anche offline: scheda, dieta e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
+    <p>Una volta installata funziona anche offline: scheda e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
   h += `<details><summary><span class="wk-title">Backup</span></summary><div class="in small">
     <p>I dati sono salvati solo su questo telefono. Esporta un backup ogni tanto (e prima di cambiare telefono).</p>
     <div class="row"><button class="btn sm" data-act="export">Esporta backup</button><label class="btn ghost sm" style="margin:0;display:inline-flex;align-items:center;color:var(--ink)">Importa backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
@@ -1100,7 +1097,7 @@ function weightInfo() {
   const prev = ws.filter(x => diff(last.date, x.date) >= 14).pop();
   let trend = '';
   if (prev) { const perW = (last.kg - prev.kg) / (diff(last.date, prev.date) / 7);
-    trend = `<div class="tip ${perW > 0.3 ? 'warn' : perW < 0.05 ? 'warn' : 'good'}">Andamento: ${perW >= 0 ? '+' : ''}${perW.toFixed(2)} kg a settimana. ${perW > 0.3 ? 'Troppo veloce: togli 40 g di carboidrati.' : perW < 0.05 ? 'Fermo: se dura da 3 settimane aggiungi 40 g di carboidrati.' : 'Ritmo giusto.'}</div>`; }
+    trend = `<div class="tip">Andamento: ${perW >= 0 ? '+' : ''}${perW.toFixed(2)} kg a settimana. </div>`; }
   return trend + ws.slice(-6).reverse().map(w => `<div class="run"><div>${fmtLong(w.date)}</div><div class="p">${w.kg} kg</div></div>`).join('');
 }
 
@@ -1256,7 +1253,7 @@ function coinCheck() {
 }
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['altro', 'Dieta+']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['altro', 'Altro']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }

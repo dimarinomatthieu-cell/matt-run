@@ -7,4 +7,6 @@ PWA personale per la scheda di corsa (10 km sotto i 40'), con dieta, forza, prog
 - Strava: crea un'app su https://www.strava.com/settings/api con *Authorization Callback Domain* uguale al dominio di GitHub Pages, poi inserisci Client ID e Secret nella sezione Corse.
 - Generatore di schede: da Progressi, nuovo obiettivo → nuova scheda con la stessa struttura, ritmi calcolati dal livello rilevato.
 
-Pubblicazione: GitHub Pages dal branch `main`, cartella root.
+Sito: https://dimarinomatthieu-cell.github.io/matt-run/ (GitHub Pages dal branch `main`, cartella root).
+
+Strava › Authorization Callback Domain: `dimarinomatthieu-cell.github.io`

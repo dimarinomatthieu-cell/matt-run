@@ -91,8 +91,7 @@ function defaults() {
     runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, thr: null, thrHist: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: [],
-    rewards: [{id: 'r1', e: '🍣', n: 'Cena sushi', c: 150}, {id: 'r2', e: '💆', n: 'Massaggio sportivo', c: 400}, {id: 'r3', e: '👟', n: 'Scarpe da gara nuove', c: 1000}],
-    rewardGoal: 'r3', redeemed: [], seenCoins: null
+    rewardGoal: 'scarpe', redeemed: [], seenCoins: null
   };
 }
 
@@ -1131,18 +1130,18 @@ $('#dlgf').addEventListener('click', e => {
   if (a === 'saveday') { const d = S.plan.weeks[w].days[i]; d.t = $('#dt').value.trim() || R; d.fa = $('#dfa').value.trim(); d.fb = $('#dfb').value.trim(); toast('Giorno aggiornato'); }
   if (a === 'swapnext') { const A = S.plan.weeks[w].days; if (i < 6) [A[i], A[i + 1]] = [A[i + 1], A[i]]; else if (w < NW() - 1) [A[6], S.plan.weeks[w + 1].days[0]] = [S.plan.weeks[w + 1].days[0], A[6]]; toast('Giorni scambiati'); }
   if (a === 'saveweek') { const W = S.plan.weeks[w]; W.phase = $('#wp').value; W.km = Math.round(numP($('#wkm').value)) || W.km; W.deload = $('#wdl').checked; toast('Settimana aggiornata'); }
-  if (a === 'saverew') { const n = $('#rn').value.trim(), c = Math.round(numP($('#rc').value));
-    if (!n || !(c > 0)) { e.preventDefault(); toast('Scrivi il premio e il costo'); return; }
-    const r = S.rewards.find(x => x.id === b.dataset.id);
-    if (r) Object.assign(r, {n, c, e: $('#re').value.trim() || '🎁'}); else S.rewards.push({id: 'r' + Date.now(), n, c, e: $('#re').value.trim() || '🎁'});
-    if (!S.rewards.some(x => x.id === S.rewardGoal)) S.rewardGoal = S.rewards[0].id; toast('Premio salvato'); }
-  if (a === 'delrew') { if (!confirm('Eliminare questo premio?')) { e.preventDefault(); return; } S.rewards = S.rewards.filter(x => x.id !== b.dataset.id);
-    if (!S.rewards.some(x => x.id === S.rewardGoal)) S.rewardGoal = S.rewards[0]?.id || ''; toast('Premio eliminato'); }
   if (a === 'delweek') { if (!confirm('Eliminare la settimana ' + (w + 1) + '?')) { e.preventDefault(); return; } S.plan.weeks.splice(w, 1); view.wk = null; toast('Settimana eliminata'); }
   save(); setTimeout(render, 0);
 });
 
 /* ---------------- MattCoin e salvadanaio ---------------- */
+// premi fissi (solo da riscattare)
+const REWARDS = [
+  {id: 'dolce', e: '🍬', n: 'Dolcetto', c: 40}, {id: 'birra', e: '🍺', n: 'Birra', c: 60}, {id: 'gelato', e: '🍦', n: 'Gelato', c: 70},
+  {id: 'pizza', e: '🍕', n: 'Pizza', c: 100}, {id: 'burger', e: '🍔', n: 'Hamburger', c: 120}, {id: 'sushi', e: '🍣', n: 'Sushi', c: 150},
+  {id: 'cinema', e: '🎬', n: 'Serata al cinema', c: 180}, {id: 'brunch', e: '🥞', n: 'Brunch', c: 200}, {id: 'calze', e: '🧦', n: 'Calze tecniche da corsa', c: 250},
+  {id: 'cena', e: '🍷', n: 'Cena fuori', c: 320}, {id: 'massaggio', e: '💆', n: 'Massaggio sportivo', c: 400}, {id: 'maglia', e: '👕', n: 'Maglia tecnica nuova', c: 500},
+  {id: 'cuffie', e: '🎧', n: 'Cuffie da corsa', c: 700}, {id: 'scarpe', e: '👟', n: 'Scarpe da gara nuove', c: 1000}];
 const COIN = {easy: 10, qual: 15, long: 20, forza: 8, extra: 10, week: 30, streak: 100, pr: 25, vo2: 25};
 const coinIco = (sz = 22) => `<svg class="mc" width="${sz}" height="${sz}" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="mcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a21e"/></linearGradient></defs><circle cx="20" cy="20" r="19" fill="#c97d0c"/><circle cx="20" cy="19" r="18" fill="url(#mcg)"/><circle cx="20" cy="19" r="13.5" fill="none" stroke="#c97d0c" stroke-width="1.6" opacity=".7"/><text x="20" y="25.5" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="17" fill="#9a5a00">M</text></svg>`;
 // quante monete vale un giorno della scheda
@@ -1218,7 +1217,7 @@ function pigSvg(pct, drops = 3) {
   </svg>`;
 }
 function vPig() {
-  const C = coins(), G = S.rewards.find(r => r.id === S.rewardGoal) || S.rewards[0];
+  const C = coins(), G = REWARDS.find(r => r.id === S.rewardGoal) || REWARDS[REWARDS.length - 1];
   let h = `<h2>Salvadanaio</h2>`;
   const pct = G ? C.bal / G.c : 0;
   h += `<div class="card pigcard">${pigSvg(G ? pct : 0, C.log.filter(x => diff(today(), x.date) < 7).length || 3)}
@@ -1230,12 +1229,10 @@ function vPig() {
       ${miss <= 0 ? `<div class="row"><button class="btn gold" data-act="redeem" data-id="${G.id}">🎉 Riscatta ${esc(G.n)}</button></div>` : ''}`; }
   else h += `<p class="small muted">Aggiungi un premio da raggiungere.</p>`;
   h += `</div>`;
-  h += `<div class="card"><h3>Premi</h3><div class="rews">${S.rewards.map(r => { const ok = C.bal >= r.c, isG = r.id === (G && G.id);
-    return `<div class="rew ${isG ? 'goal' : ''}"><div class="re">${esc(r.e)}</div><div class="rn"><b>${esc(r.n)}</b><div class="bar gold sm"><i style="width:${clamp(C.bal / r.c * 100, 0, 100)}%"></i></div>
-      <div class="small muted">${coinIco(14)} ${r.c}${isG ? ' · <span style="color:var(--acc-ink)">nel maialino</span>' : ''}</div></div>
-      <div class="ra">${ok ? `<button class="btn gold sm" data-act="redeem" data-id="${r.id}">Riscatta</button>` : isG ? '' : `<button class="btn ghost sm" data-act="rgoal" data-id="${r.id}">🐷 Obiettivo</button>`}
-      <button class="btn ghost sm" data-act="redit" data-id="${r.id}">Modifica</button></div></div>`; }).join('')}</div>
-    <div class="row"><button class="btn sm" data-act="redit" data-id="">+ Aggiungi premio</button></div></div>`;
+  h += `<div class="card"><h3>Premi</h3><p class="small muted" style="margin-top:-4px">Riscatta quando vuoi i premi intermedi, oppure risparmia per quello nel maialino.</p><div class="rews">${REWARDS.map(r => { const ok = C.bal >= r.c, isG = r.id === G.id, nr = S.redeemed.filter(x => x.id === r.id || (!x.id && x.n === r.n)).length;
+    return `<div class="rew ${isG ? 'goal' : ''} ${ok ? 'ok' : ''}"><div class="re">${r.e}</div><div class="rn"><b>${esc(r.n)}</b>${nr ? ` <span class="chip ok">×${nr}</span>` : ''}<div class="bar gold sm"><i style="width:${clamp(C.bal / r.c * 100, 0, 100)}%"></i></div>
+      <div class="small muted">${coinIco(14)} ${r.c}${isG ? ' · <span style="color:var(--acc-ink)">nel maialino</span>' : ok ? '' : ` · mancano ${r.c - C.bal}`}</div></div>
+      <div class="ra">${ok ? `<button class="btn gold sm" data-act="redeem" data-id="${r.id}">Riscatta</button>` : isG ? '' : `<button class="btn ghost sm" data-act="rgoal" data-id="${r.id}">🐷</button>`}</div></div>`; }).join('')}</div></div>`;
   h += `<div class="card"><h3>Come si guadagnano</h3><table class="coins"><tbody>
     ${[['Corsa facile', COIN.easy], ['Allenamento di qualità (ripetute, soglia, test)', COIN.qual], ['Lungo', COIN.long], ['Forza completata', COIN.forza], ['Corsa extra in un giorno di riposo', COIN.extra],
        ['Settimana completata senza saltare nulla', COIN.week], ['4 settimane di fila senza saltare nulla', COIN.streak], ['Record personale o VO2 Max in aumento', COIN.pr], ['Giorno saltato', 0]]
@@ -1247,15 +1244,6 @@ function vPig() {
     <p class="small muted" style="margin-top:8px">Totale guadagnato: ${C.earned} · spesi in premi: ${C.spent}</p></div>`;
   if (S.redeemed.length) h += `<div class="card"><h3>Premi riscattati</h3>${[...S.redeemed].reverse().map((x, j) => `<div class="run"><div>${esc(x.e)} <b>${esc(x.n)}</b><div class="small muted">${fmtLong(x.date)}</div></div><div class="p">−${x.c} <button class="btn ghost sm" data-act="unredeem" data-j="${S.redeemed.length - 1 - j}">Annulla</button></div></div>`).join('')}</div>`;
   return h;
-}
-function dlgReward(id) {
-  const r = S.rewards.find(x => x.id === id) || {id: '', e: '🎁', n: '', c: 200};
-  openDlg(`<h3>${r.id ? 'Modifica premio' : 'Nuovo premio'}</h3>
-    <div class="two" style="grid-template-columns:72px 1fr"><div><label for="re">Emoji</label><input id="re" value="${esc(r.e)}" maxlength="4"></div><div><label for="rn">Premio</label><input id="rn" value="${esc(r.n)}" placeholder="es. Orologio nuovo"></div></div>
-    <label for="rc">Costo in MattCoin</label><input id="rc" inputmode="numeric" value="${r.c}">
-    <p class="small muted">Più o meno: una settimana completa vale 100-130 MattCoin.</p>
-    <div class="row"><button class="btn" value="ok" data-dact="saverew" data-id="${r.id}">Salva</button><button class="btn ghost" value="cancel">Annulla</button></div>
-    ${r.id ? `<div class="row"><button class="btn danger sm" value="ok" data-dact="delrew" data-id="${r.id}">Elimina premio</button></div>` : ''}`);
 }
 // moneta che sale quando ne guadagni di nuove
 function coinCheck() {
@@ -1366,9 +1354,8 @@ document.addEventListener('click', e => {
     case 'gencancel': view.gen = null; rerender(); break;
     // salvadanaio
     case 'rgoal': S.rewardGoal = b.dataset.id; save(); rerender(); scrollTo({top: 0, behavior: 'smooth'}); break;
-    case 'redit': dlgReward(b.dataset.id); break;
-    case 'redeem': { const r = S.rewards.find(x => x.id === b.dataset.id); if (!r || !confirm(`Riscattare «${r.n}» per ${r.c} MattCoin?`)) return;
-      S.redeemed.push({e: r.e, n: r.n, c: r.c, date: today()}); save(); toast(`🎉 Te lo sei guadagnato: ${r.n}!`, 4000); rerender(); break; }
+    case 'redeem': { const r = REWARDS.find(x => x.id === b.dataset.id); if (!r || coins().bal < r.c || !confirm(`Riscattare «${r.n}» per ${r.c} MattCoin?`)) return;
+      S.redeemed.push({id: r.id, e: r.e, n: r.n, c: r.c, date: today()}); save(); toast(`🎉 Te lo sei guadagnato: ${r.n}!`, 4000); rerender(); break; }
     case 'unredeem': if (confirm('Annullare questo riscatto? Le monete tornano nel salvadanaio.')) { S.redeemed.splice(+b.dataset.j, 1); save(); rerender(); } break;
   }
 });

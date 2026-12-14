@@ -1,5 +1,5 @@
 /* Service worker: app shell in cache, così l'app si apre anche offline. */
-const CACHE = 'matt-run-v5';
+const CACHE = 'matt-run-v6';
 const SHELL = [
   './', './index.html', './app.js', './style.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',

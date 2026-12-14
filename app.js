@@ -172,6 +172,8 @@ function setStatus(date, st) { // 'done' | 'skip': toccare di nuovo lo stesso st
   save(); rerender();
 }
 
+// il VO2 Max di Garmin può arrivare con nomi diversi (vo2max, VO2MaxValue, icu_vo2max...): prendo il primo valore plausibile
+function findVo2(o) { for (const [k, v] of Object.entries(o || {})) if (/vo2/i.test(k) && typeof v === 'number' && v >= 20 && v <= 95) return Math.round(v * 10) / 10; return null; }
 /* ---------------- INTERVALS.ICU (Garmin → Intervals.icu → app) ---------------- */
 const ICU = 'https://intervals.icu/api/v1';
 const syncOn = () => !!S.icu.key;
@@ -208,8 +210,9 @@ async function icuSync(manual) {
     // sempre da 10 settimane prima dell'inizio della scheda: prende anche le corse arrivate in ritardo su Intervals.icu
     const oldest = addD(S.plan.start, -70);
     const list = await icuFetch(`/athlete/${icuAth()}/activities?oldest=${oldest}&newest=${addD(today(), 1)}`);
-    let added = 0; const dl = {};
+    let added = 0; const dl = {}, actVo2 = {};
     for (const a of list || []) {
+      const av = findVo2(a), avd = String(a.start_date_local || '').slice(0, 10); if (av && avd) actVo2[avd] = av;
       const ad = String(a.start_date_local || '').slice(0, 10);
       if (ad && a.icu_training_load) dl[ad] = (dl[ad] || 0) + a.icu_training_load;
       const km = (a.distance || a.icu_distance || 0) / 1000, sec = a.moving_time || a.elapsed_time || 0;
@@ -228,8 +231,10 @@ async function icuSync(manual) {
       for (const x of wl || []) {
         if (!x || !x.id) continue; const o = {};
         for (const [k, f] of Object.entries(map)) if (typeof x[f] === 'number' && isFinite(x[f]) && x[f] > 0) o[k] = x[f];
+        if (!o.vo2) { const v = findVo2(x); if (v) o.vo2 = v; }
         if (Object.keys(o).length) W[String(x.id).slice(0, 10)] = o;
       }
+      for (const [d, v] of Object.entries(actVo2)) { W[d] = W[d] || {}; if (!W[d].vo2) W[d].vo2 = v; }
       S.well = W;
     } catch (e) { /* la salute è facoltativa: le corse sono già salvate */ }
     S.icu.lastSync = Math.floor(Date.now() / 1000); save();
@@ -529,7 +534,7 @@ function tags(d) { return (d.q ? '<span class="chip q">Qualità</span>' : '') + 
 function macroLine(m) { return `<div class="stat"><div><b>${esc(m.p)} g</b><span class="small muted">proteine</span></div><div><b>${esc(m.c)} g</b><span class="small muted">carboidrati</span></div><div><b>${esc(m.f)} g</b><span class="small muted">grassi</span></div></div>${m.note ? `<p class="small muted" style="margin-top:6px">${esc(m.note)}</p>` : ''}`; }
 function header() {
   return `<div class="top"><img src="icons/icon-192.png" alt=""><h1>Matt Run</h1><span class="sp"></span>
-    ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-tab="corse">Garmin non collegato</button>`}</div>`;
+    ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-tab="altro">Garmin non collegato</button>`}</div>`;
 }
 
 function statusChip(date) { return isSkip(date) ? '<span class="chip skip">Saltato</span>' : isDone(date) ? '<span class="chip ok">Fatto ✓</span>' : ''; }
@@ -541,17 +546,17 @@ function statusBtns(date, sm) {
 function vo2Badge() {
   const V = vo2Now(); if (!V) return '';
   const delta = V.delta ? `<span class="up">${V.delta > 0 ? '▲' : '▼'} ${Math.abs(V.delta)}</span>` : '';
-  return `<button class="vo2" data-tab="salute"><span class="ic">🫀</span><span><span class="k">VO2 Max</span><b>${V.v}</b>${delta}</span>
-    <span class="small muted">${V.garmin ? 'aggiornato ' + fmtD(V.date) + ' · Garmin' : 'stimato dalle tue corse'}</span></button>`;
+  return `<div class="vo2"><span class="ic">🫀</span><span><span class="k">VO2 Max</span><b>${V.v}</b>${delta}</span>
+    <span class="small muted">${V.garmin ? 'aggiornato ' + fmtD(V.date) + ' · Garmin' : 'stimato: Garmin non l\'ha ancora mandato'}</span></div>`;
 }
 function vOggi() {
   const t = today(), L = locate(t), rd = raceDate(), left = diff(rd, t);
   let h = header();
   h += `<div class="board"><div class="big">${Math.max(left, 0)}</div><div class="lbl">giorni alla gara</div><div class="sub">${esc(S.goal.label)} · ${fmtLong(rd)} · passo ${fp(S.goal.sec / S.goal.dist)}</div></div>`;
   const Hh = health();
-  h += `<div class="minirow">${vo2Badge()}${Hh.has ? `<button class="vo2" data-tab="salute"><span class="ic">${Hh.emoji}</span><span><span class="k">Recupero</span><b style="font-size:20px">${Hh.title}</b></span><span class="small muted">${Hh.hrv7 ? 'HRV ' + Math.round(Hh.hrv7) + ' ms' : ''}${Hh.score7 ? ' · sonno ' + Math.round(Hh.score7) : ''}</span></button>` : ''}</div>`;
+  h += `<div class="minirow">${vo2Badge()}${Hh.has ? `<div class="vo2"><span class="ic">${Hh.emoji}</span><span><span class="k">Recupero</span><b style="font-size:20px">${Hh.title}</b></span><span class="small muted">${Hh.hrv7 ? 'HRV ' + Math.round(Hh.hrv7) + ' ms' : ''}${Hh.score7 ? ' · sonno ' + Math.round(Hh.score7) : ''}</span></div>` : ''}</div>`;
   if (L.before) h += `<div class="card"><h3>Si parte ${fmtLong(S.plan.start)}</h3><p class="muted">Mancano ${-L.d} giorni. Fino ad allora solo corse facili e riposo.</p></div>`;
-  else if (L.after) h += `<div class="card"><h3>La scheda è finita</h3><p class="muted">Vai su Progressi per vedere com'è andata e creare la prossima scheda.</p><div class="row"><button class="btn" data-tab="prog">Crea la prossima scheda</button></div></div>`;
+  else if (L.after) h += `<div class="card"><h3>La scheda è finita</h3><p class="muted">Complimenti! Chiedimi di preparare la prossima scheda con il nuovo obiettivo.</p></div>`;
   else {
     const d = dayInfo(L.w, L.i), rs = runsOn(t), m = macros(d);
     const wk = `<div class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(S.plan.weeks[L.w].phase)}${S.plan.weeks[L.w].deload ? ' · scarico' : ''}</div>`;
@@ -655,11 +660,8 @@ function improveCorse() {
   return h;
 }
 
-function vCorse() {
-  const rs = [...S.runs].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  const t = today(), last7 = sumKm(rs.filter(r => diff(t, r.date) >= 0 && diff(t, r.date) < 7));
-  const pf = view.prefill || {date: t};
-  let h = `<h2>Corse</h2>`;
+function garminCard() {
+  let h = '';
   // Intervals.icu
   if (syncOn()) {
     const ls = S.icu.lastSync ? new Date(S.icu.lastSync * 1000) : null;
@@ -679,6 +681,14 @@ function vCorse() {
       <div class="row"><button class="btn strava" data-act="sconn" ${view.syncing ? 'disabled' : ''}>${view.syncing ? 'Collego…' : 'Collega'}</button></div>
       <p class="small muted" style="margin-top:8px">La chiave resta solo su questo telefono.</p></div>`;
   }
+  return h;
+}
+
+function vCorse() {
+  const rs = [...S.runs].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const t = today(), last7 = sumKm(rs.filter(r => diff(t, r.date) >= 0 && diff(t, r.date) < 7));
+  const pf = view.prefill || {date: t};
+  let h = `<h2>Corse</h2>`;
   h += `<div class="card"><div class="stat"><div><b>${rs.length}</b><span class="small muted">corse</span></div><div><b>${sumKm(rs).toFixed(0)}</b><span class="small muted">km totali</span></div><div><b>${last7.toFixed(0)}</b><span class="small muted">km ultimi 7 giorni</span></div></div></div>
   <div class="card"><h3>Il tuo miglioramento</h3>${improveCorse()}</div>
   <div class="card"><h3>Km per settimana della scheda</h3>${chart()}</div>
@@ -857,7 +867,7 @@ function etext(key) {
 
 function vAltro() {
   const p = S.profile;
-  let h = `<h2>Dieta, forza e info</h2>`;
+  let h = `<h2>Dieta, forza e info</h2>` + garminCard();
   h += `<details open><summary><span class="wk-title">Dieta</span><span class="small muted">macro in grammi</span></summary><div class="in">${etable('dieta', [1, 2, 3])}${etext('dieta')}
     <p class="small muted" style="margin-top:8px">La schermata Oggi mostra in automatico i macro giusti in base alla seduta del giorno.</p></div></details>`;
   h += `<details><summary><span class="wk-title">Peso</span><span class="small muted">${S.weights.length ? S.weights[S.weights.length - 1].kg + ' kg' : ''}</span></summary><div class="in">
@@ -926,7 +936,7 @@ $('#dlgf').addEventListener('click', e => {
 });
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Sett.'], ['piano', 'Scheda'], ['corse', 'Corse'], ['salute', 'Salute'], ['prog', 'Progressi'], ['altro', 'Dieta+']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['altro', 'Dieta+']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }

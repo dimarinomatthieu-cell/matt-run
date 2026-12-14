@@ -88,7 +88,7 @@ function defaults() {
       forza: "Scarico (sett. 4, 8, 12): 2 serie. Penultima settimana: 2 serie con carichi -30%. Settimana della gara: niente forza. Peso giusto: 2 ripetizioni di riserva all'ultima serie. Mai gambe pesanti nei 2 giorni prima di una gara o di un test.",
       note: "Punto di partenza: mezza in 1:27, soglia 4:30 al km a 180 bpm, test recente sui 10 km a 4:56 al km. Il motore c'è: il lavoro è ricostruire la velocità e alzare la soglia verso 4:05-4:10.\nScarichi alle settimane 4, 8 e 12. Test dei 5 km nella 12: se esce intorno a 19:30, il 40 minuti è alla portata.\nSe un dolore peggiora, salta la seduta. Scheda indicativa: non sostituisce un allenatore o un medico dello sport."
     },
-    runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {},
+    runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, thr: null,
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: []
   };
@@ -210,9 +210,13 @@ async function icuSync(manual) {
     // sempre da 10 settimane prima dell'inizio della scheda: prende anche le corse arrivate in ritardo su Intervals.icu
     const oldest = addD(S.plan.start, -70);
     const list = await icuFetch(`/athlete/${icuAth()}/activities?oldest=${oldest}&newest=${addD(today(), 1)}`);
-    let added = 0; const dl = {}, actVo2 = {};
+    let added = 0, thr = null; const dl = {}, actVo2 = {};
     for (const a of list || []) {
       const av = findVo2(a), avd = String(a.start_date_local || '').slice(0, 10); if (av && avd) actVo2[avd] = av;
+      if (/Run/i.test(a.type || '') && avd && (a.threshold_pace || a.lthr) && (!thr || avd >= thr.date)) {
+        let tp = a.threshold_pace || 0; tp = tp > 0 && tp < 15 ? 1000 / tp : tp > 120 && tp < 600 ? tp : 0;   // m/s oppure s/km
+        thr = {date: avd, pace: tp || (thr && thr.pace) || 0, hr: Math.round(a.lthr || 0) || (thr && thr.hr) || 0};
+      }
       const ad = String(a.start_date_local || '').slice(0, 10);
       if (ad && a.icu_training_load) dl[ad] = (dl[ad] || 0) + a.icu_training_load;
       const km = (a.distance || a.icu_distance || 0) / 1000, sec = a.moving_time || a.elapsed_time || 0;
@@ -222,7 +226,7 @@ async function icuSync(manual) {
         elev: Math.round(a.total_elevation_gain || 0), race: !!a.race, load: Math.round(a.icu_training_load || 0)});
       if (res === true) added++;
     }
-    S.dayload = dl;
+    S.dayload = dl; if (thr && (thr.pace || thr.hr)) S.thr = thr;
     // salute da Garmin (HRV, battiti, sonno, respiro, VO2 Max...)
     try {
       const wl = await icuFetch(`/athlete/${icuAth()}/wellness?oldest=${oldest}&newest=${today()}`);
@@ -322,6 +326,17 @@ function analysis() {
   if (easyNow && easyBefore && easyBefore - easyNow > 5) tips.push({k: 'good', t: `Le corse facili sono più veloci di ${Math.round(easyBefore - easyNow)} secondi al km rispetto a 3 settimane fa: segno che la forma sale.`});
   if (!S.runs.length) tips.push({k: '', t: 'Ancora nessuna corsa: collega il Garmin (sezione Corse) o registra le corse a mano per vedere i progressi.'});
   return {best, ref, est, goal10, km4, adher, planned, done, easyNow, easyBefore, tips};
+}
+
+/* ---------------- icone ---------------- */
+const ICO = {
+  run: `<svg viewBox="130 60 240 260" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"><circle cx="292" cy="96" r="27" fill="currentColor" stroke="none"/><path d="M272 142 L240 224"/><path d="M268 150 L314 180 L344 154"/><path d="M262 154 L222 170 L196 208"/><path d="M240 224 L298 246 L290 302"/><path d="M240 224 L212 272 L158 280"/></g></svg>`,
+  lift: `<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 22 H90"/><path d="M16 13 V31 M84 13 V31" stroke-width="9"/><circle cx="50" cy="36" r="7" fill="currentColor" stroke="none"/><path d="M33 22 L38 46 L50 46 L62 46 L67 22"/><path d="M50 46 V68"/><path d="M50 68 L37 93 M50 68 L63 93"/></g></svg>`
+};
+const ico = (k, cls = '') => `<span class="ico ${cls}">${ICO[k]}</span>`;
+function dayIcons(d, cls = '') {
+  if (d.off) return `<span class="ico emo ${cls}">😴</span>`;
+  return (d.rest ? '' : ico('run', cls)) + (d.fa || d.fb ? ico('lift', cls) : '');
 }
 
 /* ---------------- numeri, grafici, salute ---------------- */
@@ -543,35 +558,42 @@ function statusBtns(date, sm) {
   return `<button class="btn${c} ${isDone(date) ? '' : 'alt'}" data-act="done" data-date="${date}">${isDone(date) ? '✓ Fatto' : 'Fatto'}</button>
     <button class="btn${c} ${isSkip(date) ? 'skipon' : 'ghost'}" data-act="skip" data-date="${date}">${isSkip(date) ? '✕ Saltato' : 'Saltato'}</button>`;
 }
-function vo2Badge() {
-  const V = vo2Now(); if (!V) return '';
-  const delta = V.delta ? `<span class="up">${V.delta > 0 ? '▲' : '▼'} ${Math.abs(V.delta)}</span>` : '';
-  return `<div class="vo2"><span class="ic">🫀</span><span><span class="k">VO2 Max</span><b>${V.v}</b>${delta}</span>
-    <span class="small muted">${V.garmin ? 'aggiornato ' + fmtD(V.date) + ' · Garmin' : 'stimato: Garmin non l\'ha ancora mandato'}</span></div>`;
+function topTiles() {
+  const V = vo2Now(), F = fitness(), T = S.thr;
+  let thr = '–', thrSub = '';
+  if (T && (T.pace || T.hr)) { thr = T.pace ? fp(T.pace) : T.hr + ''; thrSub = (T.pace && T.hr ? T.hr + ' bpm · ' : T.pace ? '' : 'bpm · ') + 'Garmin'; }
+  else if (S.profile.threshold) { const m = S.profile.threshold.match(/(\d+:\d{2})/), h = S.profile.threshold.match(/(\d{2,3})\s*bpm/); thr = m ? m[1] : '–'; thrSub = (h ? h[1] + ' bpm · ' : '') + 'profilo'; }
+  else if (F) { thr = fp(F.t10 / 10 * 1.06); thrSub = 'stimata'; }
+  const delta = V && V.delta ? `<span class="up">${V.delta > 0 ? '▲' : '▼'}${Math.abs(V.delta)}</span>` : '';
+  return `<div class="mini3">
+    <div class="mt"><span class="k">🫀 VO2 Max</span><b>${V ? V.v : '–'}${delta}</b><span class="small muted">${V ? (V.garmin ? 'Garmin ' + fmtD(V.date) : 'stimato') : ''}</span></div>
+    <div class="mt"><span class="k">⚡ Soglia</span><b>${thr}</b><span class="small muted">${thrSub}</span></div>
+    <div class="mt"><span class="k">🏁 10 km</span><b>${F ? dur(F.t10) : '–'}</b><span class="small muted">${F ? fp(F.t10 / 10) + '/km' : 'servono corse'}</span></div>
+  </div>`;
 }
 function vOggi() {
   const t = today(), L = locate(t), rd = raceDate(), left = diff(rd, t);
   let h = header();
   h += `<div class="board"><div class="big">${Math.max(left, 0)}</div><div class="lbl">giorni alla gara</div><div class="sub">${esc(S.goal.label)} · ${fmtLong(rd)} · passo ${fp(S.goal.sec / S.goal.dist)}</div></div>`;
-  const Hh = health();
-  h += `<div class="minirow">${vo2Badge()}${Hh.has ? `<div class="vo2"><span class="ic">${Hh.emoji}</span><span><span class="k">Recupero</span><b style="font-size:20px">${Hh.title}</b></span><span class="small muted">${Hh.hrv7 ? 'HRV ' + Math.round(Hh.hrv7) + ' ms' : ''}${Hh.score7 ? ' · sonno ' + Math.round(Hh.score7) : ''}</span></div>` : ''}</div>`;
+  h += topTiles();
   if (L.before) h += `<div class="card"><h3>Si parte ${fmtLong(S.plan.start)}</h3><p class="muted">Mancano ${-L.d} giorni. Fino ad allora solo corse facili e riposo.</p></div>`;
   else if (L.after) h += `<div class="card"><h3>La scheda è finita</h3><p class="muted">Complimenti! Chiedimi di preparare la prossima scheda con il nuovo obiettivo.</p></div>`;
   else {
     const d = dayInfo(L.w, L.i), rs = runsOn(t), m = macros(d);
     const wk = `<div class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(S.plan.weeks[L.w].phase)}${S.plan.weeks[L.w].deload ? ' · scarico' : ''}</div>`;
     if (d.off) {
-      h += `<div class="card restday"><div class="restemoji" aria-hidden="true">😴</div>${wk}<div class="session">Giorno di riposo</div>
+      h += `<div class="card restday"><div class="dayico">${dayIcons(d)}</div>${wk}<div class="session">Giorno di riposo</div>
         <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p></div>`;
     } else {
-      h += `<div class="card ${d.rest ? 'restday' : ''}">${d.rest ? '<div class="restemoji" aria-hidden="true">🧘</div>' : ''}${wk}
+      const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0);
+      h += `<div class="card ${d.rest ? 'restday' : ''} pr${n}"><div class="dayico">${dayIcons(d)}</div>${wk}
         <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${tags(d)}${statusChip(t)}
         ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
         <div class="row">${statusBtns(t)}</div></div>`;
     }
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
-      h += `<div class="card ${dt.off ? 'restday' : ''}"><div class="small muted">Domani</div><div style="font:600 19px var(--disp)">${dt.off ? '😴 Riposo' : esc(dt.t)}</div>${tags(dt)}</div>`; }
+      h += `<div class="card ${dt.off ? 'restday' : ''}"><div class="small muted">Domani</div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? 'Riposo' : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${tags(dt)}</div>`; }
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
       <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
@@ -592,7 +614,7 @@ function vSett() {
     const date = addD(S.plan.start, w * 7 + i), d = dayInfo(w, i), rs = runsOn(date), done = isDone(date);
     h += `<div class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}">
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}</span></div>
-      <div class="lt">${d.off ? '😴 Riposo' : d.rest ? '🧘 ' + esc(d.t) : esc(d.t)}</div>${tags(d)}${statusChip(date)}
+      <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : esc(d.t)}</div>${tags(d)}${statusChip(date)}
       ${rs.length ? `<div class="small"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">

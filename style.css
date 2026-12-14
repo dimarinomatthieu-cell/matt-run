@@ -124,7 +124,7 @@ svg text{font-family:var(--disp)}
 @media (prefers-reduced-motion:no-preference){.bar i,.lane .rail i{transition:width .35s}}
 
 /* --- riposo, stati, badge, salute --- */
-.card.restday{background:linear-gradient(135deg,var(--rest1),var(--rest2));border-color:var(--restline);position:relative;overflow:hidden;padding-right:72px}
+.card.restday{background:linear-gradient(135deg,var(--rest1),var(--rest2));border-color:var(--restline);overflow:hidden}
 .restemoji{position:absolute;right:12px;top:8px;font-size:46px;opacity:.9}
 .card.status{position:relative}
 .card.status.red{border-color:var(--hot);background:linear-gradient(135deg,#2a1210,var(--surface))}
@@ -149,3 +149,21 @@ svg text{font-family:var(--disp)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:2px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .okt{color:var(--ok)} .hott{color:var(--hot)}
+
+/* icone dei giorni */
+.card{position:relative}
+.card.restday,.card.pr1{padding-right:74px}
+.card.pr2{padding-right:124px}
+.dayico{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+.ico{display:inline-flex;width:48px;height:48px;color:var(--acc);vertical-align:middle}
+.ico svg{width:100%;height:100%}
+.ico.emo{font-size:40px;line-height:48px;justify-content:center}
+.ico.sm{width:20px;height:20px;vertical-align:-4px}
+.ico.emo.sm{font-size:17px;line-height:20px}
+/* riquadri in alto */
+.mini3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.mt{background:linear-gradient(160deg,#2b1020,var(--surface));border:1px solid color-mix(in srgb,var(--acc) 40%,transparent);border-radius:14px;padding:9px 10px;display:flex;flex-direction:column;min-width:0}
+.mt .k{font:600 12.5px var(--disp);color:var(--acc-ink);letter-spacing:.4px;text-transform:uppercase;white-space:nowrap}
+.mt b{font:800 26px/1.1 var(--disp);white-space:nowrap}
+.mt .up{font:700 13px var(--disp);color:var(--ok);margin-left:4px}
+.mt .small{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

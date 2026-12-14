@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
-   MATT RUN — scheda di corsa, dieta, forza, corse da Strava (Garmin)
+   MATT RUN — scheda di corsa, dieta, forza, corse dal Garmin (via Intervals.icu)
    Tutto è salvato sul telefono (localStorage) e funziona offline.
    ===================================================================== */
 
@@ -89,7 +89,7 @@ function defaults() {
       note: "Punto di partenza: mezza in 1:27, soglia 4:30 al km a 180 bpm, test recente sui 10 km a 4:56 al km. Il motore c'è: il lavoro è ricostruire la velocità e alzare la soglia verso 4:05-4:10.\nScarichi alle settimane 4, 8 e 12. Test dei 5 km nella 12: se esce intorno a 19:30, il 40 minuti è alla portata.\nSe un dolore peggiora, salta la seduta. Scheda indicativa: non sostituisce un allenatore o un medico dello sport."
     },
     runs: [], done: {}, weights: [],
-    strava: {clientId: '', clientSecret: '', access: '', refresh: '', expires: 0, athlete: '', lastSync: 0},
+    icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: []
   };
 }
@@ -157,86 +157,71 @@ function addRun(r) {
   const id = r.id || ('run_' + r.date.replace(/-/g, '') + '_' + Math.round(r.km * 100) + '_' + Math.round(r.sec));
   const doc = {id, date: r.date, km: Math.round(r.km * 100) / 100, sec: Math.round(r.sec), hr: r.hr || 0, note: r.note || '', src: r.src || 'manuale', elev: r.elev || 0, race: !!r.race};
   const i = S.runs.findIndex(x => x.id === id);
-  if (i >= 0) { if (doc.src === 'strava') { S.runs[i] = doc; return 'upd'; } return false; }
-  if (doc.src === 'strava') // la stessa corsa inserita a mano o da CSV viene sostituita da quella di Strava
-    S.runs = S.runs.filter(x => !(x.src !== 'strava' && x.date === doc.date && Math.abs(x.km - doc.km) < 0.3));
-  else if (S.runs.some(x => x.src === 'strava' && x.date === doc.date && Math.abs(x.km - doc.km) < 0.3)) return false;
+  const SY = x => x === 'icu' || x === 'strava';
+  if (i >= 0) { if (SY(doc.src)) { S.runs[i] = doc; return 'upd'; } return false; }
+  if (SY(doc.src)) // la stessa corsa inserita a mano o da CSV viene sostituita da quella sincronizzata
+    S.runs = S.runs.filter(x => !(!SY(x.src) && x.date === doc.date && Math.abs(x.km - doc.km) < 0.3));
+  else if (S.runs.some(x => SY(x.src) && x.date === doc.date && Math.abs(x.km - doc.km) < 0.3)) return false;
   S.runs.push(doc); return true;
 }
 function toggleDone(date) { if (S.done[date]) delete S.done[date]; else S.done[date] = 1; save(); render(); }
 
-/* ---------------- STRAVA ---------------- */
-const ST = {auth: 'https://www.strava.com/oauth/authorize', token: 'https://www.strava.com/oauth/token', api: 'https://www.strava.com/api/v3'};
-const redirectUri = () => location.origin + location.pathname;
-const stravaOn = () => !!S.strava.refresh;
-
-function stravaConnect() {
-  const id = ($('#sid')?.value || S.strava.clientId).trim(), sec = ($('#ssec')?.value || S.strava.clientSecret).trim();
-  if (!id || !sec) return toast('Inserisci Client ID e Client Secret');
-  S.strava.clientId = id; S.strava.clientSecret = sec; save();
-  const u = new URL(ST.auth);
-  u.search = new URLSearchParams({client_id: id, redirect_uri: redirectUri(), response_type: 'code', approval_prompt: 'auto', scope: 'read,activity:read_all'});
-  location.href = u.toString();
+/* ---------------- INTERVALS.ICU (Garmin → Intervals.icu → app) ---------------- */
+const ICU = 'https://intervals.icu/api/v1';
+const syncOn = () => !!S.icu.key;
+const icuHeaders = () => ({Authorization: 'Basic ' + btoa('API_KEY:' + S.icu.key)});
+const icuAth = () => encodeURIComponent((S.icu.athlete || '0').trim() || '0');
+async function icuFetch(path) {
+  let r;
+  try { r = await fetch(ICU + path, {headers: icuHeaders()}); }
+  catch (e) { throw new Error(navigator.onLine ? 'Intervals.icu non risponde (rete o blocco del browser). Riprova tra poco.' : 'Sei offline: sincronizzo quando torna la rete'); }
+  if (r.status === 401 || r.status === 403) throw new Error('Chiave API o ID atleta non validi: controllali in Intervals.icu › Settings › Developer Settings');
+  if (r.status === 404) throw new Error('ID atleta non trovato: controllalo (inizia con «i») o lascia 0');
+  if (r.status === 429) throw new Error('Troppe richieste: riprova tra qualche minuto');
+  if (!r.ok) throw new Error('Errore Intervals.icu ' + r.status);
+  return r.json();
 }
-async function tokenCall(params) {
-  const r = await fetch(ST.token, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body: new URLSearchParams({client_id: S.strava.clientId, client_secret: S.strava.clientSecret, ...params})});
-  if (!r.ok) throw new Error('Strava ha rifiutato l\'accesso (' + r.status + '). Controlla Client ID e Secret.');
-  const j = await r.json();
-  S.strava.access = j.access_token; S.strava.refresh = j.refresh_token; S.strava.expires = j.expires_at;
-  if (j.athlete) S.strava.athlete = [j.athlete.firstname, j.athlete.lastname].filter(Boolean).join(' ');
-  save();
+async function icuConnect() {
+  const key = ($('#ik')?.value || '').trim(), ath = ($('#ia')?.value || '').trim() || '0';
+  if (!key) return toast('Incolla la chiave API di Intervals.icu');
+  S.icu.key = key; S.icu.athlete = ath; S.icu.lastSync = 0; save();
+  view.syncing = true; rerender();
+  try {
+    const me = await icuFetch('/athlete/' + icuAth());
+    S.icu.name = me.name || [me.firstname, me.lastname].filter(Boolean).join(' ');
+    if (me.id) S.icu.athlete = String(me.id);
+    save(); view.syncing = false; toast('Intervals.icu collegato!');
+    await icuSync(true);
+  } catch (e) { S.icu.key = ''; save(); view.syncing = false; rerender(); toast(e.message, 6000); }
 }
-async function handleOAuthReturn() {
-  const q = new URLSearchParams(location.search);
-  if (!q.has('code') && !q.has('error')) return;
-  history.replaceState(null, '', redirectUri());
-  if (q.get('error')) return toast('Collegamento a Strava annullato');
-  if (!/activity:read/.test(q.get('scope') || '')) toast('Serve il permesso di leggere le attività: riprova e lascia la spunta');
-  try { await tokenCall({code: q.get('code'), grant_type: 'authorization_code'}); toast('Strava collegato!'); view.tab = 'corse'; await stravaSync(true); }
-  catch (e) { toast(e.message, 5000); }
-}
-async function accessToken() {
-  if (S.strava.access && S.strava.expires - 120 > Date.now() / 1000) return S.strava.access;
-  await tokenCall({grant_type: 'refresh_token', refresh_token: S.strava.refresh});
-  return S.strava.access;
-}
-async function stravaSync(manual) {
-  if (!stravaOn() || view.syncing) return;
+async function icuSync(manual) {
+  if (!syncOn() || view.syncing) return;
   if (!navigator.onLine) { if (manual) toast('Sei offline: sincronizzo quando torna la rete'); return; }
   view.syncing = true; render();
   try {
-    const tok = await accessToken();
-    // prima volta: 10 settimane prima dell'inizio della scheda; poi dall'ultima sincronizzazione (con 3 giorni di margine)
-    const from = S.strava.lastSync ? S.strava.lastSync - 3 * 86400 : parseD(addD(S.plan.start, -70)).getTime() / 1000;
-    let page = 1, added = 0, upd = 0;
-    while (page < 20) {
-      const r = await fetch(`${ST.api}/athlete/activities?after=${Math.floor(from)}&per_page=100&page=${page}`, {headers: {Authorization: 'Bearer ' + tok}});
-      if (r.status === 401) { S.strava.access = ''; throw new Error('Accesso a Strava scaduto: ricollega'); }
-      if (r.status === 429) throw new Error('Troppe richieste a Strava: riprova tra 15 minuti');
-      if (!r.ok) throw new Error('Errore Strava ' + r.status);
-      const list = await r.json();
-      for (const a of list) {
-        const sport = a.sport_type || a.type;
-        if (!/Run/.test(sport) || !(a.distance > 0)) continue;
-        const res = addRun({id: 'strava_' + a.id, date: (a.start_date_local || '').slice(0, 10), km: a.distance / 1000, sec: a.moving_time,
-          hr: a.average_heartrate ? Math.round(a.average_heartrate) : 0, note: a.name, src: 'strava', elev: Math.round(a.total_elevation_gain || 0), race: a.workout_type === 1});
-        if (res === true) added++; else if (res === 'upd') upd++;
-      }
-      if (list.length < 100) break;
-      page++;
+    // prima volta: da 10 settimane prima dell'inizio della scheda; poi dall'ultima sincronizzazione (3 giorni di margine)
+    const oldest = S.icu.lastSync ? ymd(new Date((S.icu.lastSync - 3 * 86400) * 1000)) : addD(S.plan.start, -70);
+    const list = await icuFetch(`/athlete/${icuAth()}/activities?oldest=${oldest}&newest=${addD(today(), 1)}`);
+    let added = 0;
+    for (const a of list || []) {
+      const km = (a.distance || a.icu_distance || 0) / 1000, sec = a.moving_time || a.elapsed_time || 0;
+      if (!/Run/i.test(a.type || '') || !(km > 0) || !(sec > 0)) continue;
+      const res = addRun({id: 'icu_' + a.id, date: String(a.start_date_local || '').slice(0, 10), km, sec,
+        hr: a.average_heartrate ? Math.round(a.average_heartrate) : 0, note: a.name || '', src: 'icu',
+        elev: Math.round(a.total_elevation_gain || 0), race: !!a.race});
+      if (res === true) added++;
     }
-    S.strava.lastSync = Math.floor(Date.now() / 1000); save();
-    if (manual || added) toast(added ? `Strava: ${added} nuove corse` : 'Strava: tutto aggiornato');
-  } catch (e) { toast(e.message || 'Sincronizzazione non riuscita', 5000); }
+    S.icu.lastSync = Math.floor(Date.now() / 1000); save();
+    if (manual || added) toast(added ? `Intervals.icu: ${added} nuove corse` : 'Tutto aggiornato');
+  } catch (e) { toast(e.message || 'Sincronizzazione non riuscita', 6000); }
   view.syncing = false; render();
 }
-function stravaDisconnect() {
-  Object.assign(S.strava, {access: '', refresh: '', expires: 0, athlete: '', lastSync: 0}); save(); render();
-  toast('Strava scollegato. Le corse già scaricate restano.');
+function icuDisconnect() {
+  Object.assign(S.icu, {key: '', name: '', lastSync: 0}); save(); rerender();
+  toast('Intervals.icu scollegato. Le corse già scaricate restano.');
 }
 
-/* ---------------- Garmin CSV (alternativa senza Strava) ---------------- */
+/* ---------------- Garmin CSV (alternativa senza sincronizzazione) ---------------- */
 function csvRows(text) {
   const rows = []; let row = [], cur = '', q = false;
   text = text.replace(/^﻿/, '');
@@ -309,7 +294,7 @@ function analysis() {
   if (adher !== null && planned >= 5 && adher >= 0.9) tips.push({k: 'good', t: `Ottima costanza: ${done} sedute su ${planned} nelle ultime 3 settimane.`});
   if (plannedKm && doneKm > plannedKm * 1.15) tips.push({k: 'warn', t: `Stai correndo più km del previsto (${doneKm.toFixed(0)} contro ${plannedKm} nelle ultime settimane): attenzione al sovraccarico.`});
   if (easyNow && easyBefore && easyBefore - easyNow > 5) tips.push({k: 'good', t: `Le corse facili sono più veloci di ${Math.round(easyBefore - easyNow)} secondi al km rispetto a 3 settimane fa: segno che la forma sale.`});
-  if (!S.runs.length) tips.push({k: '', t: 'Ancora nessuna corsa: collega Strava (sezione Corse) o registra le corse a mano per vedere i progressi.'});
+  if (!S.runs.length) tips.push({k: '', t: 'Ancora nessuna corsa: collega il Garmin (sezione Corse) o registra le corse a mano per vedere i progressi.'});
   return {best, ref, est, goal10, km4, adher, planned, done, easyNow, easyBefore, tips};
 }
 
@@ -414,7 +399,7 @@ function tags(d) { return (d.q ? '<span class="chip q">Qualità</span>' : '') + 
 function macroLine(m) { return `<div class="stat"><div><b>${esc(m.p)} g</b><span class="small muted">proteine</span></div><div><b>${esc(m.c)} g</b><span class="small muted">carboidrati</span></div><div><b>${esc(m.f)} g</b><span class="small muted">grassi</span></div></div>${m.note ? `<p class="small muted" style="margin-top:6px">${esc(m.note)}</p>` : ''}`; }
 function header() {
   return `<div class="top"><img src="icons/icon-192.png" alt=""><h1>Matt Run</h1><span class="sp"></span>
-    ${stravaOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza Strava">${view.syncing ? 'Sincronizzo…' : 'Strava ↻'}</button>` : `<button class="pill" data-tab="corse">Strava non collegato</button>`}</div>`;
+    ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-tab="corse">Garmin non collegato</button>`}</div>`;
 }
 
 function vOggi() {
@@ -427,7 +412,7 @@ function vOggi() {
     const d = dayInfo(L.w, L.i), rs = runsOn(t), m = macros(d);
     h += `<div class="card"><div class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(S.plan.weeks[L.w].phase)}${S.plan.weeks[L.w].deload ? ' · scarico' : ''}</div>
       <div class="session">${esc(d.t)}</div>${tags(d)}${isDone(t) ? '<span class="chip ok">Fatta</span>' : ''}
-      ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'strava' ? '<span class="chip st">Strava</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
+      ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
       <div class="row">
         <button class="btn" data-act="log" data-date="${t}">Registra a mano</button>
         <button class="btn alt" data-act="done" data-date="${t}">${S.done[t] ? 'Togli la spunta' : 'Segna come fatta'}</button>
@@ -456,7 +441,7 @@ function vSett() {
     h += `<div class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${d.off ? 'rest' : ''}">
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}</span></div>
       <div class="lt">${esc(d.t)}</div>${tags(d)}
-      ${rs.length ? `<div class="small"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'strava') ? ' · Strava' : ''}</div>` : ''}
+      ${rs.length ? `<div class="small"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
       ${d.off ? '' : `<button class="btn alt sm" data-act="log" data-date="${date}">Registra</button>
@@ -508,24 +493,24 @@ function vCorse() {
   const t = today(), last7 = sumKm(rs.filter(r => diff(t, r.date) >= 0 && diff(t, r.date) < 7));
   const pf = view.prefill || {date: t};
   let h = `<h2>Corse</h2>`;
-  // Strava
-  if (stravaOn()) {
-    const ls = S.strava.lastSync ? new Date(S.strava.lastSync * 1000) : null;
-    h += `<div class="card"><h3>Strava <span class="chip st">collegato</span></h3>
-      <p class="small muted">${S.strava.athlete ? esc(S.strava.athlete) + ' · ' : ''}${ls ? 'ultima sincronizzazione ' + fmtD(ymd(ls)) + ' alle ' + pad(ls.getHours()) + ':' + pad(ls.getMinutes()) : 'mai sincronizzato'}. Le corse del Garmin arrivano qui passando da Strava.</p>
+  // Intervals.icu
+  if (syncOn()) {
+    const ls = S.icu.lastSync ? new Date(S.icu.lastSync * 1000) : null;
+    h += `<div class="card"><h3>Garmin <span class="chip st">collegato via Intervals.icu</span></h3>
+      <p class="small muted">${S.icu.name ? esc(S.icu.name) + ' · ' : ''}${ls ? 'ultima sincronizzazione ' + fmtD(ymd(ls)) + ' alle ' + pad(ls.getHours()) + ':' + pad(ls.getMinutes()) : 'mai sincronizzato'}. Le corse si aggiornano da sole quando apri l'app.</p>
       <div class="row"><button class="btn strava" data-act="sync" ${view.syncing ? 'disabled' : ''}>${view.syncing ? 'Sincronizzo…' : 'Sincronizza ora'}</button><button class="btn ghost" data-act="sdisc">Scollega</button></div></div>`;
   } else {
-    h += `<div class="card"><h3>Collega Strava</h3>
-      <p class="small">Il Garmin manda le corse a Strava, l'app le prende da lì. Basta farlo una volta:</p>
+    h += `<div class="card"><h3>Collega il Garmin</h3>
+      <p class="small">Il Garmin manda le corse a Intervals.icu (gratis), l'app le prende da lì. Basta farlo una volta:</p>
       <ol class="steps">
-        <li>Nell'app Garmin Connect: Altro › Impostazioni › App collegate › Strava (attiva).</li>
-        <li>Da browser apri <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> e crea un'applicazione. Nome: Matt Run. Sito web: <code>${esc(redirectUri())}</code>. <b>Authorization Callback Domain:</b> <code>${esc(location.hostname)}</code></li>
-        <li>Copia qui sotto Client ID e Client Secret e tocca «Collega Strava».</li>
+        <li>Crea un account gratuito su <a href="https://intervals.icu" target="_blank" rel="noopener">intervals.icu</a> e collega <b>Garmin Connect</b> (Settings › Connections › Garmin). Spunta anche lo scaricamento delle attività passate.</li>
+        <li>In Intervals.icu apri <b>Settings</b>, scorri fino a <b>Developer Settings</b> e tocca per generare la <b>API Key</b>. Copiala. Lì vedi anche il tuo <b>Athlete ID</b> (inizia con «i»).</li>
+        <li>Incolla qui sotto e tocca «Collega».</li>
       </ol>
-      <label for="sid">Client ID</label><input id="sid" inputmode="numeric" value="${esc(S.strava.clientId)}" autocomplete="off">
-      <label for="ssec">Client Secret</label><input id="ssec" type="password" value="${esc(S.strava.clientSecret)}" autocomplete="off">
-      <div class="row"><button class="btn strava" data-act="sconn">Collega Strava</button></div>
-      <p class="small muted" style="margin-top:8px">Le chiavi restano solo su questo telefono.</p></div>`;
+      <label for="ik">API Key</label><input id="ik" type="password" autocomplete="off" value="">
+      <label for="ia">Athlete ID (facoltativo)</label><input id="ia" autocomplete="off" placeholder="i123456" value="${esc(S.icu.athlete && S.icu.athlete !== '0' ? S.icu.athlete : '')}">
+      <div class="row"><button class="btn strava" data-act="sconn" ${view.syncing ? 'disabled' : ''}>${view.syncing ? 'Collego…' : 'Collega'}</button></div>
+      <p class="small muted" style="margin-top:8px">La chiave resta solo su questo telefono.</p></div>`;
   }
   h += `<div class="card"><div class="stat"><div><b>${rs.length}</b><span class="small muted">corse</span></div><div><b>${sumKm(rs).toFixed(0)}</b><span class="small muted">km totali</span></div><div><b>${last7.toFixed(0)}</b><span class="small muted">km ultimi 7 giorni</span></div></div></div>
   <div class="card"><h3>Km per settimana della scheda</h3>${chart()}</div>
@@ -537,12 +522,12 @@ function vCorse() {
     <label for="fn">Note (scrivi «gara» o «test» se lo è)</label><input id="fn" placeholder="Come ti sentivi">
     <div class="row"><button class="btn" data-act="save">Salva la corsa</button></div></div></details>
   <details><summary><span class="wk-title">Importa CSV da Garmin Connect</span></summary><div class="in">
-    <p class="small muted">Alternativa senza Strava. Su connect.garmin.com, da computer: Attività › Esporta CSV. Le corse già presenti non si duplicano.</p>
+    <p class="small muted">Alternativa alla sincronizzazione. Su connect.garmin.com, da computer: Attività › Esporta CSV. Le corse già presenti non si duplicano.</p>
     <label for="fc">File CSV</label><input id="fc" type="file" accept=".csv,text/csv"></div></details>
   <div class="card"><h3>Le tue corse</h3>`;
   if (!rs.length) h += `<p class="muted">Ancora nessuna corsa.</p>`;
   rs.slice(0, 80).forEach(r => {
-    h += `<div class="run"><div><b>${fmtLong(r.date)}</b>${r.note ? ` · ${esc(r.note)}` : ''}<div class="small muted">${r.km.toFixed(2)} km · ${dur(r.sec)}${r.hr ? ` · ${r.hr} bpm` : ''}${r.elev ? ` · +${r.elev} m` : ''} · ${r.src === 'strava' ? 'Strava' : r.src === 'garmin' ? 'CSV Garmin' : 'a mano'}${r.race ? ' · gara' : ''}</div></div>
+    h += `<div class="run"><div><b>${fmtLong(r.date)}</b>${r.note ? ` · ${esc(r.note)}` : ''}<div class="small muted">${r.km.toFixed(2)} km · ${dur(r.sec)}${r.hr ? ` · ${r.hr} bpm` : ''}${r.elev ? ` · +${r.elev} m` : ''} · ${r.src === 'icu' ? 'Garmin (Intervals.icu)' : r.src === 'strava' ? 'Strava' : r.src === 'garmin' ? 'CSV Garmin' : 'a mano'}${r.race ? ' · gara' : ''}</div></div>
       <div class="p">${pace(r.sec, r.km)}<div class="small muted" style="font:400 12px var(--body)">al km</div></div>
       <div></div><div style="text-align:right"><button class="btn link" data-act="delrun" data-id="${esc(r.id)}" aria-label="Elimina la corsa del ${fmtD(r.date)}">Elimina</button></div></div>`;
   });
@@ -638,7 +623,7 @@ function vAltro() {
     ${etext('note')}</div></details>`;
   h += `<details><summary><span class="wk-title">Installa sul telefono</span></summary><div class="in small">
     <p>In Chrome su Android: apri l'app, tocca i tre puntini › «Installa app» (o «Aggiungi a schermata Home»). Comparirà l'icona rosa di Matt.</p>
-    <p>Una volta installata funziona anche offline: scheda, dieta e corse salvate restano sempre disponibili. Strava si sincronizza quando torna la rete.</p></div></details>`;
+    <p>Una volta installata funziona anche offline: scheda, dieta e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
   h += `<details><summary><span class="wk-title">Backup</span></summary><div class="in small">
     <p>I dati sono salvati solo su questo telefono. Esporta un backup ogni tanto (e prima di cambiare telefono).</p>
     <div class="row"><button class="btn sm" data-act="export">Esporta backup</button><label class="btn ghost sm" style="margin:0;display:inline-flex;align-items:center;color:var(--ink)">Importa backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
@@ -714,9 +699,9 @@ document.addEventListener('click', e => {
     case 'log': view.prefill = {date: b.dataset.date}; view.tab = 'corse'; rerender(); setTimeout(() => $('#form')?.scrollIntoView({behavior: 'smooth'}), 50); break;
     case 'eday': dlgDay(+b.dataset.w, +b.dataset.i); break;
     case 'eweek': dlgWeek(+b.dataset.w); break;
-    case 'sync': stravaSync(true); break;
-    case 'sconn': stravaConnect(); break;
-    case 'sdisc': if (confirm('Scollegare Strava?')) stravaDisconnect(); break;
+    case 'sync': icuSync(true); break;
+    case 'sconn': icuConnect(); break;
+    case 'sdisc': if (confirm('Scollegare Intervals.icu?')) icuDisconnect(); break;
     case 'delrun': if (b.dataset.armed) { S.runs = S.runs.filter(r => r.id !== b.dataset.id); save(); rerender(); }
       else { b.dataset.armed = 1; b.textContent = 'Conferma'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Elimina'; }, 3000); } break;
     case 'save': {
@@ -782,6 +767,6 @@ document.addEventListener('click', e => {
 
 /* ---------------- avvio ---------------- */
 render();
-handleOAuthReturn().then(() => { if (stravaOn() && Date.now() / 1000 - S.strava.lastSync > 1800) stravaSync(false); });
-window.addEventListener('online', () => { if (stravaOn()) stravaSync(false); });
+if (syncOn() && Date.now() / 1000 - S.icu.lastSync > 1800) icuSync(false);
+window.addEventListener('online', () => { if (syncOn()) icuSync(false); });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -204,3 +204,40 @@ button.mt:active{transform:scale(.97)}
 .pct.up{background:var(--ok-soft);color:var(--ok)}
 .pct.down{background:var(--hot-soft);color:var(--hot)}
 h3 .pct{font-size:12px}
+
+/* salvadanaio */
+.chip.coin{background:#3a2c0c;color:#ffd54a;display:inline-flex;align-items:center;gap:4px}
+.mc{vertical-align:middle;flex:none}
+.pigcard{text-align:center;background:radial-gradient(120% 80% at 50% 0%,#3a1627 0%,var(--surface) 70%)}
+.pig{max-width:300px;display:block;margin:0 auto}
+.pigfill{animation:pigfill 1.3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pigfill{from{transform:translateY(var(--y))}to{transform:none}}
+.coindrop{opacity:0;animation:coindrop .9s cubic-bezier(.55,0,1,.45) both}
+.coindrop.loop{animation:coindrop 4.5s cubic-bezier(.55,0,1,.45) infinite;animation-fill-mode:backwards}
+@keyframes coindrop{0%{transform:translateY(-34px) rotate(-20deg);opacity:0}12%{opacity:1}50%{transform:translateY(34px) rotate(0);opacity:1}58%{transform:translateY(42px) scaleX(.5);opacity:0}100%{transform:translateY(42px);opacity:0}}
+.coindrop.loop{animation-name:coindrop2}
+@keyframes coindrop2{0%{transform:translateY(-34px);opacity:0}3%{opacity:1}11%{transform:translateY(34px);opacity:1}13%,100%{transform:translateY(42px) scaleX(.5);opacity:0}}
+.pigbody{transform-origin:125px 186px;animation:pigbump ease-out both}
+@keyframes pigbump{0%{transform:none}35%{transform:scale(1.04,.96)}70%{transform:scale(.99,1.02) rotate(-1deg)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.coindrop,.pigbody,.pigfill,.coinpop{animation:none!important}.coindrop{display:none}}
+.bal{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px}
+.bal b{font:800 44px var(--disp);color:#ffd54a;line-height:1}
+.bal span{font:600 18px var(--disp);color:var(--muted)}
+.goalline{font:600 17px var(--disp);margin:10px 0 8px}
+.bar.gold i{background:linear-gradient(90deg,#ffd54a,#f0a21e)}
+.bar.sm{height:6px;margin:6px 0 4px}
+.btn.gold{background:linear-gradient(135deg,#ffd54a,#f0a21e);color:#3a2300;border:0}
+.rews{display:flex;flex-direction:column;gap:10px}
+.rew{display:flex;gap:12px;align-items:center;background:var(--surface2);border-radius:14px;padding:10px 12px;border:1px solid transparent}
+.rew.goal{border-color:var(--acc)}
+.rew .re{font-size:30px;flex:none}
+.rew .rn{flex:1;min-width:0}
+.rew .ra{display:flex;flex-direction:column;gap:6px;flex:none}
+table.coins{width:100%;border-collapse:collapse}
+table.coins td{padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+table.coins td.cn{text-align:right;white-space:nowrap;font:700 17px var(--disp);color:#ffd54a}
+.coinp{color:#ffd54a;display:flex;align-items:center;gap:4px;font-weight:700}
+.coinpop{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:#2a1f08;border:1px solid #f0a21e;color:#ffd54a;
+  padding:10px 18px;border-radius:99px;font:600 18px var(--disp);z-index:60;animation:coinpop 2.6s ease both;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.coinpop b{font-size:24px}
+@keyframes coinpop{0%{opacity:0;transform:translate(-50%,30px) scale(.8)}15%{opacity:1;transform:translate(-50%,0) scale(1.05)}25%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-40px)}}

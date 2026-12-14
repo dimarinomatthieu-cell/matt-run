@@ -1137,11 +1137,12 @@ $('#dlgf').addEventListener('click', e => {
 /* ---------------- MattCoin e salvadanaio ---------------- */
 // premi fissi (solo da riscattare)
 const REWARDS = [
-  {id: 'dolce', e: '🍬', n: 'Dolcetto', c: 40}, {id: 'birra', e: '🍺', n: 'Birra', c: 60}, {id: 'gelato', e: '🍦', n: 'Gelato', c: 70},
-  {id: 'pizza', e: '🍕', n: 'Pizza', c: 100}, {id: 'burger', e: '🍔', n: 'Hamburger', c: 120}, {id: 'sushi', e: '🍣', n: 'Sushi', c: 150},
-  {id: 'cinema', e: '🎬', n: 'Serata al cinema', c: 180}, {id: 'brunch', e: '🥞', n: 'Brunch', c: 200}, {id: 'calze', e: '🧦', n: 'Calze tecniche da corsa', c: 250},
-  {id: 'cena', e: '🍷', n: 'Cena fuori', c: 320}, {id: 'massaggio', e: '💆', n: 'Massaggio sportivo', c: 400}, {id: 'maglia', e: '👕', n: 'Maglia tecnica nuova', c: 500},
-  {id: 'cuffie', e: '🎧', n: 'Cuffie da corsa', c: 700}, {id: 'scarpe', e: '👟', n: 'Scarpe da gara nuove', c: 1000}];
+  {id: 'dolce', e: '🍬', n: 'Dolcetto', c: 40}, {id: 'patatine', e: '🍟', n: 'Patatine fritte', c: 50}, {id: 'birra', e: '🍺', n: 'Birra', c: 60},
+  {id: 'gelato', e: '🍦', n: 'Gelato', c: 70}, {id: 'kebab', e: '🥙', n: 'Kebab', c: 90}, {id: 'pizza', e: '🍕', n: 'Pizza', c: 100},
+  {id: 'burger', e: '🍔', n: 'Hamburger', c: 120}, {id: 'carbonara', e: '🍝', n: 'Carbonara', c: 140}, {id: 'sushi', e: '🍣', n: 'Sushi', c: 150},
+  {id: 'tiramisu', e: '🍰', n: 'Tiramisù', c: 180}, {id: 'frittura', e: '🍤', n: 'Frittura di pesce', c: 220}, {id: 'calze', e: '🧦', n: 'Calze tecniche da corsa', c: 250},
+  {id: 'fiorentina', e: '🥩', n: 'Fiorentina', c: 320}, {id: 'massaggio', e: '💆', n: 'Massaggio sportivo', c: 400}, {id: 'ayce', e: '🍱', n: 'Sushi all you can eat', c: 450},
+  {id: 'pesce', e: '🦞', n: 'Cena di pesce', c: 600}, {id: 'scarpe', e: '👟', n: 'Scarpe da gara nuove', c: 1000}];
 const COIN = {easy: 10, qual: 15, long: 20, forza: 8, extra: 10, week: 30, streak: 100, pr: 25, vo2: 25};
 const coinIco = (sz = 22) => `<svg class="mc" width="${sz}" height="${sz}" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="mcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#f0a21e"/></linearGradient></defs><circle cx="20" cy="20" r="19" fill="#c97d0c"/><circle cx="20" cy="19" r="18" fill="url(#mcg)"/><circle cx="20" cy="19" r="13.5" fill="none" stroke="#c97d0c" stroke-width="1.6" opacity=".7"/><text x="20" y="25.5" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="17" fill="#9a5a00">M</text></svg>`;
 // quante monete vale un giorno della scheda

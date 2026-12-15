@@ -72,6 +72,7 @@ function originalPlan() {
 function defaults() {
   return {
     v: 2,
+    cal: {after: 45, before: 45},
     profile: {name: 'Matt', birth: '', height: '', sex: 'M', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:30 al km a 180 bpm'},
     goal: {dist: 10, sec: 2400, label: '10 km sotto i 40 minuti'},
     plan: originalPlan(),
@@ -1067,9 +1068,95 @@ function etext(key) {
   return `<textarea id="xt" aria-label="Testo">${esc(S.text[key])}</textarea><div class="row"><button class="btn sm" data-act="xsave" data-k="${key}">Salva</button><button class="btn ghost sm" data-act="tcancel">Annulla</button></div>`;
 }
 
+/* ---------------- allenamenti nel calendario (con i turni di lavoro) ----------------
+   Legge i turni salvati sul telefono dall'app «I miei turni» (stesso sito: localStorage
+   'turni-last' e 'turni-cfg'), solo in lettura. Turno di mattina → allenamento dopo il lavoro;
+   turno tardi → allenamento che finisce prima del turno; libero o senza turno → tutto il giorno. */
+const LATE = '09:00'; // turni che iniziano da quest'ora in poi: allenamento prima del turno
+const hm2m = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
+const m2hm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+function shifts() { // date → {s, e} per i giorni di lavoro, {free:true} per gli altri giorni letti
+  let last = null, cfg = null;
+  try { last = JSON.parse(localStorage.getItem('turni-last') || 'null'); cfg = JSON.parse(localStorage.getItem('turni-cfg') || 'null'); } catch (e) {}
+  if (!last || !Array.isArray(last.days)) return null;
+  const norm = x => String(x || '').trim().toLowerCase().replace(/\s+/g, '_');
+  const codes = (cfg && cfg.codes) || [], look = k => codes.find(c => norm(c.k) === norm(k));
+  const map = {};
+  for (const d of last.days) {
+    const parts = String(d.code || '').split('+').map(norm).filter(Boolean);
+    const w = [String(d.code)].concat(parts).map(look).find(c => c && c.t === 'work' && c.s && c.e);
+    map[d.date] = w ? {s: w.s, e: w.e, code: d.code} : {free: true};
+  }
+  const ds = last.days.map(d => d.date).sort();
+  return {who: last.who || '', from: ds[0], to: ds[ds.length - 1], map};
+}
+function sessMin(t, forza) { // durata stimata della seduta, in minuti
+  t = t || ''; let km = 0;
+  const rep = t.match(/(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(km|m)\b/i);
+  let recMin = 0;
+  if (rep) { km = +rep[1] * numP(rep[2]) / (rep[3].toLowerCase() === 'm' ? 1000 : 1) + 4;
+    const r = t.match(/rec\s*(\d+)\s*(["']|'')/i); if (r) recMin = (+rep[1] - 1) * (r[2] === "'" ? +r[1] : +r[1] / 60); t = t.replace(/rec\s*\d+\s*["']+/gi, ''); }
+  else { const k = t.match(/(\d+(?:[.,]\d+)?)\s*km/i); if (k) km = numP(k[1]); if (/risc/i.test(t)) km += 4; }
+  let min = km * 5.4 + recMin + [...t.matchAll(/(\d+)'/g)].reduce((a, m) => a + +m[1], 0);
+  if (/allungh/i.test(t)) min += 5;
+  if (forza) min += 25;
+  return Math.max(30, Math.ceil(min / 5) * 5);
+}
+function calPlan() { // allenamenti da oggi alla fine della scheda
+  const T = shifts(), out = [], c = S.cal || {after: 45, before: 45};
+  const end = addD(S.plan.start, NW() * 7 - 1);
+  for (let date = S.plan.start > today() ? S.plan.start : today(); date <= end; date = addD(date, 1)) {
+    const L = locate(date); if (L.before || L.after || isSkip(date)) continue;
+    const d = dayInfo(L.w, L.i), forza = [d.fa, d.fb].filter(Boolean).join(', ');
+    if (d.off) continue;
+    const title = d.rest ? forza : (d.race ? '🏁 ' : '🏃 ') + d.t + (forza ? ' + ' + forza.replace(/, dopo la corsa/i, '') : '');
+    const ev = {date, title, min: sessMin(d.rest ? '' : d.t, !!forza) - (d.rest ? 5 : 0), allDay: true, why: 'libero'};
+    const sh = T && T.map[date];
+    if (!sh) ev.why = 'nessun turno letto';
+    else if (sh.s && !d.race) {
+      const s = hm2m(sh.s), e = hm2m(sh.e);
+      if (e > s) {
+        if (sh.s >= LATE) { const fin = s - c.before, st = fin - ev.min; if (st >= 300) Object.assign(ev, {allDay: false, start: st, end: fin, why: 'prima del turno ' + sh.code}); }
+        else { const st = e + c.after, fin = st + ev.min; if (fin <= 23 * 60) Object.assign(ev, {allDay: false, start: st, end: fin, why: 'dopo il turno ' + sh.code}); }
+      }
+    }
+    out.push(ev);
+  }
+  return {T, out};
+}
+function calIcs(out) {
+  const f = s => s.replace(/[-:]/g, ''), now = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Matt Run//IT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Allenamenti', 'COLOR:dodgerblue',
+    'BEGIN:VTIMEZONE', 'TZID:Europe/Zurich', 'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST', 'DTSTART:19700329T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT',
+    'BEGIN:STANDARD', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
+  const tx = s => s.replace(/[\\,;]/g, ' ').replace(/\n/g, ' ');
+  for (const e of out) {
+    L.push('BEGIN:VEVENT', 'UID:mattrun-' + e.date + '@matt-run', 'DTSTAMP:' + now, 'SUMMARY:' + tx(e.title), 'DESCRIPTION:' + tx('Circa ' + e.min + ' minuti. ' + (e.allDay ? 'Giorno libero: fallo quando vuoi.' : 'Messo ' + e.why + '.')), 'COLOR:dodgerblue');
+    if (e.allDay) L.push('DTSTART;VALUE=DATE:' + f(e.date), 'DTEND;VALUE=DATE:' + f(addD(e.date, 1)), 'TRANSP:TRANSPARENT');
+    else L.push('DTSTART;TZID=Europe/Zurich:' + f(e.date) + 'T' + f(m2hm(e.start)) + '00', 'DTEND;TZID=Europe/Zurich:' + f(e.date) + 'T' + f(m2hm(e.end)) + '00');
+    L.push('END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  return L.join('\r\n');
+}
+function calCard() {
+  const {T, out} = calPlan(), c = S.cal || {after: 45, before: 45};
+  const timed = out.filter(e => !e.allDay).length;
+  const st = T ? `Turni letti: <b>${esc(T.who)}</b>, dal ${fmtD(T.from)} al ${fmtD(T.to)}.` : `Nessun turno trovato: apri «I miei turni» in questo browser e leggi il piano.`;
+  const list = out.slice(0, 14).map(e => `<li>${esc(fmtD(e.date))} · ${e.allDay ? 'tutto il giorno' : m2hm(e.start) + '–' + m2hm(e.end)} · ${esc(e.title)} <span class="muted">(${esc(e.why)})</span></li>`).join('');
+  return `<details><summary><span class="wk-title">Allenamenti nel calendario</span></summary><div class="in small">
+    <p>${st}</p>
+    <p>Turno di mattina: l'allenamento inizia dopo il lavoro. Turno dalle ${LATE} in poi: finisce prima del turno. Giorno libero o senza turno letto: evento di tutto il giorno, lo fai quando vuoi.</p>
+    <div class="row"><label>Minuti dopo il turno <input id="cala" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.after)}"></label>
+      <label>Minuti di margine prima del turno <input id="calb" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.before)}"></label></div>
+    <div class="row"><button class="btn ghost sm" data-act="calsave">Salva</button><button class="btn sm" data-act="calics" ${out.length ? '' : 'disabled'}>Scarica allenamenti (${out.length})</button></div>
+    <p class="muted">${timed} con orario accanto al turno, ${out.length - timed} di tutto il giorno. Importali in un calendario «Allenamenti» blu. Se cambiano scheda o turni, scaricali di nuovo.</p>
+    ${list ? `<ul>${list}</ul>${out.length > 14 ? `<p class="muted">… e altri ${out.length - 14}.</p>` : ''}` : ''}</div></details>`;
+}
+
 function vAltro() {
   const p = S.profile;
-  let h = `<h2>Impostazioni</h2>` + garminCard();
+  let h = `<h2>Impostazioni</h2>` + garminCard() + calCard();
   h += `<details><summary><span class="wk-title">Installa sul telefono</span></summary><div class="in small">
     <p>In Chrome su Android: apri l'app, tocca i tre puntini › «Installa app» (o «Aggiungi a schermata Home»). Comparirà l'icona rosa di Matt.</p>
     <p>Una volta installata funziona anche offline: scheda e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
@@ -1429,6 +1516,12 @@ document.addEventListener('click', e => {
     case 'psave': { const p = S.profile; p.name = $('#pn').value.trim(); p.targetWeight = $('#ptw').value.trim(); p.refLabel = $('#prl').value.trim();
       const k = numP($('#prk').value), s = timeP($('#prs').value); if (k > 0) p.refKm = k; if (s > 0) p.refSec = s; p.threshold = $('#pth').value.trim();
       save(); toast('Profilo salvato'); rerender(); break; }
+    case 'calsave': { const a = numP($('#cala').value), z = numP($('#calb').value);
+      S.cal = {after: a >= 0 && a <= 240 ? Math.round(a) : 45, before: z >= 0 && z <= 240 ? Math.round(z) : 45}; save(); toast('Salvato'); rerender(); break; }
+    case 'calics': { const {out} = calPlan(); if (!out.length) return toast('Nessun allenamento da inserire');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([calIcs(out)], {type: 'text/calendar'}));
+      a.download = 'allenamenti-' + today() + '.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast(out.length + ' allenamenti nel file: aprilo e scegli il calendario Allenamenti'); break; }
     case 'export': { const blob = new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'}); const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'matt-run-backup-' + today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); break; }
     case 'reset': if (confirm('Ripristinare la scheda originale (10 km sotto i 40)? La scheda attuale verrà archiviata. Le corse restano.')) {

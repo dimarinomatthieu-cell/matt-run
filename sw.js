@@ -1,5 +1,5 @@
 /* Service worker: l'app si apre anche offline, ma quando c'è rete prende sempre la versione più nuova. */
-const CACHE = 'matt-run-v20';
+const CACHE = 'matt-run-v21';
 const SHELL = [
   './', './index.html', './app.js', './style.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
@@ -13,10 +13,11 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 
+// cancella solo le proprie cache (matt-run-…): sullo stesso sito c'è anche «I miei turni»
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('matt-run-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

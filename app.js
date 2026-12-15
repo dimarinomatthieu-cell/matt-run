@@ -766,15 +766,16 @@ function vOggi() {
       h += `<div class="card restday"><div class="dayico">${dayIcons(d)}</div>${wk}<div class="session">Giorno di riposo</div>
         <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p></div>`;
     } else {
-      const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0);
-      h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${wk}
+      const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0), slot = isSkip(t) ? '' : slotBox(t);
+      h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${slot ? 2 : n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${slot}${wk}
         <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d)}${statusChip(t)}
         ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
         <div class="row">${statusBtns(t)}</div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
-      h += `<div class="card tap ${dt.off ? 'restday' : ''}" data-act="detail" data-k="day:${addD(t, 1)}"><div class="small muted">Domani <span style="float:right">›</span></div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? 'Riposo' : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${paceGuide(dt.rest ? '' : dt.t)}${tags(dt)}</div>`; }
+      const slot2 = slotBox(addD(t, 1));
+      h += `<div class="card tap ${dt.off ? 'restday' : ''}${slot2 ? ' pr2 tom' : ''}" data-act="detail" data-k="day:${addD(t, 1)}">${slot2}<div class="small muted">Domani <span style="float:right">›</span></div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? 'Riposo' : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${paceGuide(dt.rest ? '' : dt.t)}${tags(dt)}</div>`; }
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
       <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
@@ -1108,27 +1109,38 @@ function sessMin(t, forza) { // durata stimata della seduta, in minuti
   if (forza) min += 25;
   return Math.max(30, Math.ceil(min / 5) * 5);
 }
+function calEvent(date, T, c) { // allenamento di un giorno, con l'orario consigliato (null se non c'è niente da fare)
+  const L = locate(date); if (L.before || L.after) return null;
+  const d = dayInfo(L.w, L.i), forza = [d.fa, d.fb].filter(Boolean).join(', ');
+  if (d.off) return null;
+  const title = d.rest ? forza : (d.race ? '🏁 ' : '🏃 ') + d.t + (forza ? ' + ' + forza.replace(/, dopo la corsa/i, '') : '');
+  const ev = {date, title, min: sessMin(d.rest ? '' : d.t, !!forza) - (d.rest ? 5 : 0), allDay: true, why: 'libero'};
+  const sh = T && T.map[date];
+  if (!sh) ev.why = 'nessun turno letto';
+  else if (sh.s && !d.race) {
+    const s = hm2m(sh.s), e = hm2m(sh.e);
+    if (e > s) {
+      if (sh.s >= LATE) { const fin = s - c.before, st = fin - ev.min; if (st >= 300) Object.assign(ev, {allDay: false, start: st, end: fin, why: 'prima del turno ' + sh.code}); }
+      else { const st = e + c.after, fin = st + ev.min; if (fin <= 23 * 60) Object.assign(ev, {allDay: false, start: st, end: fin, why: 'dopo il turno ' + sh.code}); }
+    }
+  }
+  return ev;
+}
 function calPlan() { // allenamenti da oggi alla fine della scheda
   const T = shifts(), out = [], c = S.cal || {after: 45, before: 45};
   const end = addD(S.plan.start, NW() * 7 - 1);
   for (let date = S.plan.start > today() ? S.plan.start : today(); date <= end; date = addD(date, 1)) {
-    const L = locate(date); if (L.before || L.after || isSkip(date)) continue;
-    const d = dayInfo(L.w, L.i), forza = [d.fa, d.fb].filter(Boolean).join(', ');
-    if (d.off) continue;
-    const title = d.rest ? forza : (d.race ? '🏁 ' : '🏃 ') + d.t + (forza ? ' + ' + forza.replace(/, dopo la corsa/i, '') : '');
-    const ev = {date, title, min: sessMin(d.rest ? '' : d.t, !!forza) - (d.rest ? 5 : 0), allDay: true, why: 'libero'};
-    const sh = T && T.map[date];
-    if (!sh) ev.why = 'nessun turno letto';
-    else if (sh.s && !d.race) {
-      const s = hm2m(sh.s), e = hm2m(sh.e);
-      if (e > s) {
-        if (sh.s >= LATE) { const fin = s - c.before, st = fin - ev.min; if (st >= 300) Object.assign(ev, {allDay: false, start: st, end: fin, why: 'prima del turno ' + sh.code}); }
-        else { const st = e + c.after, fin = st + ev.min; if (fin <= 23 * 60) Object.assign(ev, {allDay: false, start: st, end: fin, why: 'dopo il turno ' + sh.code}); }
-      }
-    }
-    out.push(ev);
+    if (isSkip(date)) continue;
+    const ev = calEvent(date, T, c); if (ev) out.push(ev);
   }
   return {T, out};
+}
+// riquadro "a che ora" per le card di oggi e domani (solo se i turni di quel giorno sono stati letti)
+function slotBox(date) {
+  const T = shifts(); if (!T || !T.map[date]) return '';
+  const ev = calEvent(date, T, S.cal || {after: 45, before: 45}); if (!ev) return '';
+  return ev.allDay ? `<div class="slot free"><b>Quando vuoi</b><small>giorno libero</small></div>`
+    : `<div class="slot"><b>${m2hm(ev.start)}</b><span>fino alle ${m2hm(ev.end)}</span><small>${esc(ev.why)}</small></div>`;
 }
 function calIcs(out) {
   const f = s => s.replace(/[-:]/g, ''), now = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';

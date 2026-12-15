@@ -291,3 +291,12 @@ table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 .calrow .cd span{font-size:13.5px;color:var(--acc-ink)}
 .calrow.allday .cd span{color:var(--muted)}
 @media(max-width:420px){nav button{font-size:12.5px}}
+
+/* orario consigliato (dal calendario allenamenti) nelle card di oggi e domani */
+.slot{position:absolute;right:14px;top:74px;width:100px;text-align:center;padding:8px 6px;border-radius:12px;background:var(--acc-soft);border:1px solid color-mix(in srgb,var(--acc) 45%,transparent)}
+.slot b{display:block;font:800 26px/1 var(--disp);color:var(--ink)}
+.slot span{display:block;font:600 14px var(--disp);color:var(--acc-ink);margin-top:2px}
+.slot small{display:block;font-size:11.5px;line-height:1.25;color:var(--muted);margin-top:5px}
+.slot.free b{font-size:17px;line-height:1.15}
+.card.tom .slot{top:14px}
+.card.tom > .small.muted span{display:none}

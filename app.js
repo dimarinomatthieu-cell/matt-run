@@ -1666,17 +1666,40 @@ function speakText(m) {
   return (`Voto ${n[+m.vote] || m.vote}. ` + m.text).replace(/(\d+):(\d{2})\/km/g, (_, a, b) => +b ? `${a} e ${+b} ar chilometro` : `${a} minuti ar chilometro`)
     .replace(/(\d+),0 km/g, '$1 km').replace(/(\d+),(\d) km/g, '$1 virgola $2 chilometri').replace(/(\d+) km/g, '$1 chilometri').replace(/\bkm\b/g, 'chilometri');
 }
-function speak(m, btn) {
+// voce del coach: maschile, bassa e un po' rauca (tono abbassato). Si può scegliere tra le voci italiane del telefono.
+const VOICE_M = /it-it-x-it[cd]|-itc-|-itd-|\bmale\b|uomo|maschil|diego|luca|cosimo|giorgio|paolo|roberto|marco|giuseppe/i, VOICE_F = /female|donna|femminil|alice|elsa|federica|paola|carla|bianca|isabella|giulia|chiara/i;
+const itVoices = () => 'speechSynthesis' in window ? speechSynthesis.getVoices().filter(v => /^it/i.test(v.lang)) : [];
+const vKey = v => v.voiceURI || v.name;
+function coachVoice() {
+  const vs = itVoices(), V = S.voice || {};
+  return vs.find(v => vKey(v) === V.name) || vs.find(v => VOICE_M.test(v.name + ' ' + v.voiceURI) && !VOICE_F.test(v.name + ' ' + v.voiceURI)) || vs.find(v => !VOICE_F.test(v.name + ' ' + v.voiceURI)) || vs[0] || null;
+}
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { if (view.detail === 'chat' && !$('#main select:focus')) rerender(); };
+function speakRaw(txt, btn) {
   if (!('speechSynthesis' in window)) { toast('Questo telefono non ha la sintesi vocale'); return; }
   const ss = speechSynthesis, again = btn && btn.classList.contains('on');
   ss.cancel(); $$('.cspk.on').forEach(x => x.classList.remove('on'));
   if (again) return;
-  const u = new SpeechSynthesisUtterance(speakText(m)), vs = ss.getVoices().filter(v => /^it/i.test(v.lang));
-  u.lang = 'it-IT'; u.voice = vs.find(v => /male|uomo|diego|luca|cosimo/i.test(v.name)) || vs.find(v => /google/i.test(v.name)) || vs[0] || null;
-  u.rate = 1.05; u.pitch = 0.85;
+  const u = new SpeechSynthesisUtterance(txt), V = S.voice || {}, vo = coachVoice();
+  u.lang = vo ? vo.lang : 'it-IT'; if (vo) u.voice = vo;
+  u.pitch = V.pitch ?? 0.55; u.rate = V.rate ?? 0.95;
   if (btn) { btn.classList.add('on'); u.onend = u.onerror = () => btn.classList.remove('on'); }
   ss.speak(u);
 }
+const speak = (m, btn) => speakRaw(speakText(m), btn);
+function voiceCard() {
+  const vs = itVoices(), cur = coachVoice(), V = S.voice || {}, pt = V.pitch ?? 0.55, rt = V.rate ?? 0.95;
+  return `<div class="card"><h3>🎙️ Voce der coach</h3>
+    ${vs.length ? `<label for="cvv">Voce</label><select id="cvv">${vs.map(v => `<option value="${esc(vKey(v))}" ${cur && vKey(v) === vKey(cur) ? 'selected' : ''}>${esc(v.name)}${VOICE_M.test(v.name + ' ' + v.voiceURI) && !VOICE_F.test(v.name + ' ' + v.voiceURI) ? ' · uomo' : ''}</option>`).join('')}</select>`
+      : `<p class="small muted">Il telefono non ha ancora caricato le voci italiane. Se non compaiono, installa la voce italiana in Impostazioni di Android › Sintesi vocale.</p>`}
+    <label for="cvp">Voce più bassa e rauca ← → più alta</label><input type="range" id="cvp" min="0.1" max="1.2" step="0.05" value="${pt}">
+    <label for="cvr">Più lenta ← → più veloce</label><input type="range" id="cvr" min="0.7" max="1.3" step="0.05" value="${rt}">
+    <div class="row"><button class="btn sm" data-act="vtest">🔊 Prova la voce</button><button class="btn ghost sm" data-act="vreset">Ripristina</button></div>
+    <p class="small muted">Le voci sono quelle del telefono: se tutte sembrano di donna, in Impostazioni di Android › Gestione generale › Sintesi vocale › Motore di Google › Installa dati vocali › Italiano puoi scegliere una voce maschile.</p></div>`;
+}
+document.addEventListener('input', e => { const el = e.target; if (!el.matches('#cvv,#cvp,#cvr')) return;
+  S.voice = {...(S.voice || {}), name: $('#cvv') ? $('#cvv').value : (S.voice || {}).name, pitch: +$('#cvp').value, rate: +$('#cvr').value}; save(); });
+document.addEventListener('change', e => { if (e.target.matches('#cvv,#cvp')) speakRaw("Aho, so' er coach tuo. Mo' vedemo si corri o si cammini."); });
 function coachCheck() {
   if (!Array.isArray(S.chat)) S.chat = [];
   // i giudizi vecchi vengono riscritti in romanesco
@@ -1710,10 +1733,10 @@ function vChat() {
   if (S.chatUnread) { S.chatUnread = 0; save(); }
   const C = S.chat || [];
   let h = `<button class="back" data-act="dback">‹ Indietro</button><div class="chead big"><span class="cav">🧢</span><div><h2 style="margin:0">Er Coach</h2><div class="small muted">giudica ogni corsa, senza pietà · tocca 🔊 pe' sentillo</div></div></div>`;
-  if (!C.length) return h + `<div class="card"><p class="muted">Ancora niente da giudicare. Vai a correre: appena la corsa arriva dal Garmin, il coach ti dice cosa ne pensa.</p></div>`;
+  if (!C.length) return h + `<div class="card"><p class="muted">Ancora niente da giudicare. Vai a correre: appena la corsa arriva dal Garmin, il coach ti dice cosa ne pensa.</p></div>` + voiceCard();
   let lastD = '';
   h += `<div class="chat">` + C.map((m, i) => { const sep = m.date !== lastD ? `<div class="cday">${fmtLong(m.date)}</div>` : ''; lastD = m.date; return sep + `<div class="cmsg">${coachBubble(m, i)}</div>`; }).join('') + `</div>`;
-  return h;
+  return h + voiceCard();
 }
 
 /* ---------------- render ---------------- */
@@ -1753,6 +1776,8 @@ document.addEventListener('click', e => {
       for (let d = S.plan.start; d <= today(); d = addD(d, 1)) if (S.intake[d] == null) { const pk = plannedKcal(d); if (pk) S.intake[d] = pk; }
       S.tables.dieta.rows.forEach((r, i) => { if (i < 6) r[2] = String(Math.max(0, Math.round(numP(r[2]) + dc))); });
       S.dietAdj.push({date: today(), dc}); save(); toast('Dieta aggiornata'); rerender(); break; }
+    case 'vtest': speakRaw("Aho, so' er coach tuo. Mo' vedemo si corri o si cammini. Daje!", b); break;
+    case 'vreset': S.voice = null; save(); rerender(); break;
     case 'mtoggle': view.mshow = !(view.mshow || view.edit === 'pasti'); if (!view.mshow) view.edit = null; rerender(); break;
     case 'wtoggle': view.wshow = !view.wshow; rerender(); break;
     case 'ktoggle': view.kshow = !view.kshow; rerender(); break;

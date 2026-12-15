@@ -701,7 +701,7 @@ function generate({dist, goalSec, race, start, curT10, curKm}) {
 /* ---------------- schermate ---------------- */
 function phaseChip(w) { const ph = S.plan.weeks[w].phase, c = PHCOL[ph] || '--acc';
   return `<span class="chip" style="background:color-mix(in srgb,var(${c}) 18%,transparent);color:var(${c})">${esc(ph)}</span>`; }
-function tags(d) { const c = dayCoins(d).tot; return (c && !d.off ? `<span class="chip coin">${coinIco(14)} +${c}</span>` : '') + (d.q ? '<span class="chip q">Qualità</span>' : '') + (d.fa ? `<span class="chip">${esc(d.fa)}</span>` : '') + (d.fb ? `<span class="chip">${esc(d.fb)}</span>` : ''); }
+function tags(d) { return (d.q ? '<span class="chip q">Qualità</span>' : '') + (d.fa ? `<span class="chip">${esc(d.fa)}</span>` : '') + (d.fb ? `<span class="chip">${esc(d.fb)}</span>` : ''); }
 function macroLine(m) { return `<div class="stat"><div><b>${esc(m.p)} g</b><span class="small muted">proteine</span></div><div><b>${esc(m.c)} g</b><span class="small muted">carboidrati</span></div><div><b>${esc(m.f)} g</b><span class="small muted">grassi</span></div></div>${m.note ? `<p class="small muted" style="margin-top:6px">${esc(m.note)}</p>` : ''}`; }
 function header() {
   return `<div class="top"><img src="icons/icon-192.png" alt=""><h1>Matt Run</h1><span class="sp"></span>
@@ -1604,138 +1604,16 @@ function readPasti() {
   const v = numP($('#pveg')?.value), o = numP($('#poil')?.value); if (v >= 0) P.veg = Math.round(v); if (o >= 0) P.oilMax = Math.round(o);
 }
 
-/* ---------------- RunCoin e salvadanaio ---------------- */
-// oro = sedute della scheda (riempiono il maialino grande); argento = bonus e record (riempiono il mini maialino dei record)
-const COIN = {easy: 10, qual: 15, long: 20, forza: 8, extra: 10, week: 30, streak: 100, pr: 25, vo2: 25};
-const SILVER_EXTRA = 10 * COIN.pr; // posto nel mini maialino per circa 10 record o aumenti di VO2 Max
-const coinIco = (sz = 22, silver = false) => { const [a, b, e, m] = silver ? ['#f4f6fa', '#a9b0bd', '#7d8592', '#4f5663'] : ['#ffe27a', '#f0a21e', '#c97d0c', '#9a5a00'], id = silver ? 'mcs' : 'mcg';
-  return `<svg class="mc" width="${sz}" height="${sz}" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><circle cx="20" cy="20" r="19" fill="${e}"/><circle cx="20" cy="19" r="18" fill="url(#${id})"/><circle cx="20" cy="19" r="13.5" fill="none" stroke="${e}" stroke-width="1.6" opacity=".7"/><text x="20" y="25.5" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="17" fill="${m}">R</text></svg>`; };
-// quante monete d'oro vale un giorno della scheda
-function dayCoins(d) {
-  let run = 0, forza = 0;
-  if (!d.rest) run = d.long ? COIN.long : (d.q || d.race) ? COIN.qual : COIN.easy;
-  if (d.fa || d.fb) forza = COIN.forza;
-  return {run, forza, tot: run + forza};
-}
-// tutte le monete guadagnate: calcolate dai dati, così restano sempre coerenti
-function coins() {
-  const t = today(), log = [];
-  const add = (date, n, why, s) => log.push({date, n, why, s: !!s});
-  let streak = 0;
-  for (let w = 0; w < NW(); w++) {
-    let perfect = true, ended = addD(S.plan.start, w * 7 + 6) <= t, any = false;
-    for (let i = 0; i < 7; i++) {
-      const date = addD(S.plan.start, w * 7 + i); if (date > t) { perfect = false; break; }
-      const d = dayInfo(w, i);
-      if (d.off) { if (!isSkip(date) && runsOn(date).some(r => r.km >= 2)) add(date, COIN.extra, 'Corsa extra', 1); continue; }
-      any = true;
-      if (isDone(date)) { const c = dayCoins(d);
-        if (c.run) add(date, c.run, d.long ? 'Lungo' : (d.q || d.race) ? (d.race ? 'Gara' : 'Allenamento di qualità') : 'Corsa facile');
-        if (c.forza) add(date, c.forza, 'Forza'); }
-      else perfect = false;
-    }
-    if (ended && any && perfect) { add(addD(S.plan.start, w * 7 + 6), COIN.week, `Settimana ${w + 1} completa`, 1); streak++;
-      if (streak % 4 === 0) add(addD(S.plan.start, w * 7 + 6), COIN.streak, '4 settimane di fila perfette', 1); }
-    else if (ended) streak = 0;
-  }
-  // record personale: miglior 10 km equivalente da una corsa di almeno 5 km
-  const rs = S.runs.filter(r => r.km >= 5 && r.sec > 0 && r.date <= t).sort((a, b) => a.date.localeCompare(b.date));
-  let best = Infinity;
-  rs.forEach(r => { const e = riegel(r.sec, r.km, 10);
-    if (e < best) { if (best < Infinity && r.date >= S.plan.start) add(r.date, COIN.pr, `Record: ${r.km.toFixed(1)} km a ${pace(r.sec, r.km)}/km`, 1); best = e; } });
-  // VO2 Max del Garmin che sale
-  let top = 0;
-  Object.keys(S.well).sort().forEach(date => { const v = S.well[date].vo2; if (!v || date > t) return;
-    if (top && v > top && date >= S.plan.start) add(date, COIN.vo2, `VO2 Max sale a ${Math.round(v)}`, 1); if (v > top) top = v; });
-  log.sort((a, b) => b.date.localeCompare(a.date));
-  const sum = a => a.reduce((x, y) => x + y.n, 0), G = log.filter(x => !x.s), Sv = log.filter(x => x.s);
-  // capienza: oro = tutte le sedute della scheda; argento = bonus di tutte le settimane perfette + spazio per i record
-  let gmax = 0, smax = SILVER_EXTRA, st = 0;
-  for (let w = 0; w < NW(); w++) { let any = false;
-    for (let i = 0; i < 7; i++) { const d = dayInfo(w, i); if (!d.off) { any = true; gmax += dayCoins(d).tot; } }
-    if (any) { smax += COIN.week; st++; if (st % 4 === 0) smax += COIN.streak; } }
-  return {log, gold: sum(G), silver: sum(Sv), gn: G.length, sn: Sv.length, gmax, smax, perWeek: sum(G.filter(x => diff(t, x.date) < 28)) / 4};
-}
-// il maialino: si riempie di monete in base alla percentuale
-function pigSvg(pct, drops = 3, silver = false) {
-  // una moneta che cade per ogni moneta guadagnata (al massimo 40, poi si accelera)
-  const n = clamp(drops, 1, 40), gap = Math.min(0.38, 3.2 / n), P = silver ? 'ps' : 'pg';
-  const [c1, c2, c3, ce] = silver ? ['#eef1f6', '#9aa2b0', '#f7f9fc', '#6f7785'] : ['#ffd54a', '#e8960f', '#ffe27a', '#c97d0c'];
-  const top = 40, bot = 168, y = bot - (bot - top) * clamp(pct, 0, 1);
-  const coinsIn = [];
-  for (let k = 0; k < 26; k++) { const cx = 52 + (k * 37) % 140, cy = 162 - Math.floor(k / 4) * 15 - (k % 2) * 5; if (cy > y + 4) coinsIn.push(`<ellipse cx="${cx}" cy="${cy}" rx="11" ry="5" fill="${c3}" stroke="${ce}" stroke-width="1.5"/>`); }
-  return `<svg class="pig ${silver ? 'mini' : ''}" viewBox="0 0 260 200" width="100%" role="img" aria-label="${silver ? 'Maialino dei record' : 'Salvadanaio'} pieno al ${Math.round(clamp(pct, 0, 1) * 100)}%">
-    <defs><clipPath id="${P}c"><ellipse cx="125" cy="105" rx="92" ry="66"/></clipPath>
-    <linearGradient id="${P}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8cc0"/><stop offset="1" stop-color="#e8307f"/></linearGradient>
-    <linearGradient id="${P}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
-    <g class="pigbody" style="animation-delay:.55s;animation-iteration-count:${Math.min(n, 10)};animation-duration:${(n * gap / Math.min(n, 10)).toFixed(2)}s">
-    <path d="M34 104 q-22 -6 -16 -22 q6 -12 14 -2" fill="none" stroke="#e8307f" stroke-width="6" stroke-linecap="round"/>
-    <rect x="62" y="150" width="24" height="36" rx="9" fill="#d9246f"/><rect x="160" y="150" width="24" height="36" rx="9" fill="#d9246f"/>
-    <rect x="88" y="156" width="22" height="32" rx="9" fill="#e8307f"/><rect x="138" y="156" width="22" height="32" rx="9" fill="#e8307f"/>
-    <path d="M70 58 L66 22 L100 44 Z" fill="#e8307f"/><path d="M170 50 L190 16 L198 52 Z" fill="#e8307f"/>
-    <ellipse cx="125" cy="105" rx="92" ry="66" fill="url(#${P}b)"/>
-    <g clip-path="url(#${P}c)"><g class="pigfill" style="--y:${(bot - y).toFixed(1)}px;animation-duration:${(n * gap + 0.3).toFixed(2)}s;animation-delay:.45s">
-      <rect x="20" y="${y.toFixed(1)}" width="220" height="${(bot - y + 20).toFixed(1)}" fill="url(#${P}f)" opacity=".95"/>
-      <path d="M20 ${y.toFixed(1)} q27 -7 55 0 t55 0 t55 0 t55 0 v10 h-220 z" fill="${c3}"/>${coinsIn.join('')}</g></g>
-    <ellipse cx="125" cy="105" rx="92" ry="66" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
-    <ellipse cx="96" cy="66" rx="26" ry="10" fill="#fff" opacity=".18"/>
-    <rect x="104" y="40" width="42" height="8" rx="4" fill="#7a0f3c"/>
-    <ellipse cx="216" cy="110" rx="20" ry="24" fill="#ff8cc0" stroke="#e8307f" stroke-width="3"/>
-    <ellipse cx="210" cy="104" rx="3.5" ry="6" fill="#a3184f"/><ellipse cx="222" cy="104" rx="3.5" ry="6" fill="#a3184f"/>
-    <circle cx="184" cy="78" r="6" fill="#2a0a18"/><circle cx="186" cy="76" r="2" fill="#fff"/>
-    <text x="125" y="122" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="30" fill="#fff" stroke="#7a0f3c" stroke-width="4" paint-order="stroke">${Math.round(clamp(pct, 0, 1) * 100)}%</text></g>
-    ${Array.from({length: n}, (_, k) => `<g class="coindrop" style="animation-delay:${(k * gap).toFixed(2)}s">${coinIco(26, silver).replace('<svg ', `<svg x="${112 + ((k * 7) % 5 - 2) * 2}" y="0" `)}</g>`).join('')}
-    <g class="coindrop loop" style="animation-delay:${(n * gap + 2.5).toFixed(2)}s">${coinIco(26, silver).replace('<svg ', '<svg x="112" y="0" ')}</g>
-  </svg>`;
-}
-const countMs = n => Math.round((Math.min(0.38 * Math.max(n, 1), 3.2) + 0.75) * 1000);
-function vPig() {
-  const C = coins(), pg = C.gmax ? C.gold / C.gmax : 0, ps = C.smax ? C.silver / C.smax : 0;
-  let h = `<h2>RunCoin</h2>`;
-  h += `<div class="card pigcard">${pigSvg(pg, C.gn || 1)}
-    <div class="bal">${coinIco(34)}<b data-count="${C.gold}" data-ms="${countMs(C.gn)}">${C.gold}</b><span>RunCoin d'oro</span></div>
-    <div class="bar gold" style="margin-top:12px"><i style="width:${clamp(pg * 100, 0, 100)}%"></i></div>
-    <div class="small muted" style="margin-top:6px">${C.gold} su ${C.gmax} della scheda completa${C.perWeek > 0 ? ` · questo mese circa ${Math.round(C.perWeek)} a settimana` : ''}</div>
-    <p class="small muted" style="margin-top:6px">Si riempie solo con le sedute della scheda: è pieno quando le hai fatte tutte.</p></div>`;
-  h += `<div class="card pigcard silver"><div class="minirow"><div class="minipig">${pigSvg(ps, C.sn || 1, true)}</div>
-    <div><h3 style="margin:0 0 4px">Maialino dei record</h3><div class="bal sm">${coinIco(26, true)}<b data-count="${C.silver}" data-ms="${countMs(C.sn)}">${C.silver}</b><span>d'argento</span></div>
-    <div class="bar silver sm"><i style="width:${clamp(ps * 100, 0, 100)}%"></i></div><div class="small muted">${C.silver} su ${C.smax}</div></div></div>
-    <p class="small muted" style="margin-top:8px">Si riempie con i bonus: settimane perfette, record, VO2 Max che sale e corse extra.</p></div>`;
-  const rows = [['Corsa facile', COIN.easy], ['Allenamento di qualità (ripetute, soglia, test)', COIN.qual], ['Lungo', COIN.long], ['Forza completata', COIN.forza],
-    ['Settimana completata senza saltare nulla', COIN.week, 1], ['4 settimane di fila senza saltare nulla', COIN.streak, 1], ['Record personale', COIN.pr, 1], ['VO2 Max in aumento', COIN.vo2, 1], ['Corsa extra in un giorno di riposo', COIN.extra, 1], ['Giorno saltato', 0]];
-  h += `<div class="card"><h3>Come si guadagnano</h3><table class="coins"><tbody>
-    ${rows.map(([a, n, s]) => `<tr><td>${a}</td><td class="cn ${s ? 'sv' : ''}">${n ? '+' + n : '0'} ${coinIco(16, s)}</td></tr>`).join('')}</tbody></table>
-    <p class="small muted" style="margin-top:8px">Oro: le sedute della scheda. Argento: i bonus. Le monete arrivano quando premi «Fatto» o quando la corsa arriva dal Garmin. Un giorno saltato non toglie niente.</p></div>`;
-  const line = x => `<div class="run"><div><b>${esc(x.why)}</b><div class="small muted">${fmtLong(x.date)}</div></div><div class="p coinp ${x.s ? 'sv' : ''}">+${x.n} ${coinIco(18, x.s)}</div></div>`;
-  h += `<div class="card"><h3>Ultime monete</h3>${C.log.length ? C.log.slice(0, 15).map(line).join('')
-    + (C.log.length > 15 ? `<details><summary class="small muted">Tutte (${C.log.length})</summary>${C.log.slice(15).map(line).join('')}</details>` : '')
-    : '<p class="small muted">Ancora nessuna moneta: completa il primo allenamento!</p>'}</div>`;
-  return h;
-}
-// moneta che sale quando ne guadagni di nuove
-function coinCheck() {
-  const C = coins(), cur = {g: C.gold, s: C.silver};
-  const seen = S.seenCoins && typeof S.seenCoins === 'object' ? S.seenCoins : null;
-  if (!seen) { S.seenCoins = cur; save(); return; }
-  const dg = cur.g - seen.g, ds = cur.s - seen.s;
-  if (dg !== 0 || ds !== 0) { S.seenCoins = cur; save(); }
-  if (dg > 0 || ds > 0) {
-    $$('.coinpop').forEach(x => x.remove()); const el = document.createElement('div'); el.className = 'coinpop';
-    el.innerHTML = (dg > 0 ? `${coinIco(30)}<b>+${dg}</b>` : '') + (ds > 0 ? `<span class="sv">${coinIco(30, true)}<b>+${ds}</b></span>` : '') + ' RunCoin';
-    document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
-}
-
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['dieta', '🥗 Dieta'], ['altro', 'Impostazioni']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['dieta', '🥗 Dieta'], ['altro', 'Impostazioni']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }
   render.pending = false; render.force = false;
   $('#nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" ${view.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
-  $('#main').innerHTML = view.detail ? vDetail(view.detail) : ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, pig: vPig, dieta: vDieta})[view.tab]();
+  $('#main').innerHTML = view.detail ? vDetail(view.detail) : (({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, dieta: vDieta})[view.tab] || vOggi)();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#main [data-count]').forEach(cnt => { const to = +cnt.dataset.count, ms = +cnt.dataset.ms, t0 = performance.now() + 450;
     const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); });
-  coinCheck();
   { const t = today(), pk = plannedKcal(t); if (pk && S.intake[t] !== pk) { S.intake[t] = pk; save(); } }
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());

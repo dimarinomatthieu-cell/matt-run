@@ -69,6 +69,8 @@ function originalPlan() {
   return {start: '2026-11-30', weeks};
 }
 
+// Lee-Sport Isotonic Energy Plus: per 100 g 374 kcal, 92 g carboidrati (37 g zuccheri), 0 grassi, 0 proteine, sodio 750 mg
+const ISO_DRINK = 'Isotonic Energy Plus (Lee-Sport) · 150 kcal, 300 mg sodio';
 function defaults() {
   return {
     v: 2,
@@ -101,8 +103,8 @@ function defaults() {
         {m: 'Colazione', n: 'Caffè, multivitaminico, creatina 5 g', q: '', p: 0, c: 0, f: 0},
         {m: 'Spuntino mattina', n: 'Frutta di stagione', q: '200 g', p: 1, c: 24, f: 0.4},
         {m: 'Spuntino pomeriggio', n: 'Frutta di stagione', q: '200 g', p: 1, c: 24, f: 0.4},
-        {m: 'Pre-corsa', n: 'Bevanda isotonica (prodotto da definire)', q: '500 ml', p: 0, c: 30, f: 0, run: true},
-        {m: 'Dopo la corsa', n: 'Bevanda di recupero (prodotto da definire)', q: '500 ml', p: 0, c: 30, f: 0, run: true}],
+        {m: 'Pre-corsa', n: ISO_DRINK, q: '40 g in 500 ml', p: 0, c: 36.8, f: 0, run: true},
+        {m: 'Dopo la corsa', n: ISO_DRINK, q: '40 g in 500 ml', p: 0, c: 36.8, f: 0, run: true}],
       shake: {on: false, n: 'Shaker proteico (whey) in acqua', q: '30 g', p: 24, c: 2, f: 1.5},
       lunch: {pro: 'pollo', carb: 'pasta'}, dinner: {pro: 'merluzzo', carb: 'riso'}, veg: 200, oilMax: 20
     }
@@ -112,6 +114,7 @@ function defaults() {
 /* ---------------- stato ---------------- */
 const LS = 'matt-run-v2';
 let S = load();
+(S.pasti.fixed || []).forEach(x => { if (/prodotto da definire/.test(x.n)) Object.assign(x, {n: ISO_DRINK, q: '40 g in 500 ml', p: 0, c: 36.8, f: 0}); });
 const view = {tab: 'oggi', wk: null, prefill: null, edit: null, gen: null, syncing: false};
 
 function load() {

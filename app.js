@@ -1399,10 +1399,10 @@ function vKcal(tab) {
   const D = lastDays(91), K = kcal(today());
   let h = tab ? '' : `<button class="back" data-act="dback">‹ Indietro</button><h2>Peso e calorie</h2>`;
   const P = {};
-  h += `<div class="card"><h3>Calorie di oggi</h3><div class="kcalrow">${kcalRing(K, 140)}<div class="kleg">
+  h += `<div class="card"><h3>Calorie di oggi</h3><div class="kcalrow"${tab ? ' data-act="ktoggle"' : ''}>${kcalRing(K, 140)}<div class="kleg">
     <div><i style="background:#4f8cff"></i><span>Basali</span><b>${K.bmr != null ? K.bmr.toLocaleString('it-IT') : '–'}</b></div>
     <div><i style="background:#ff4d5e"></i><span>Movimento</span><b>${K.act.toLocaleString('it-IT')}</b></div>
-    <div class="small muted">${K.actv ? 'Attività ' + K.actv + ' kcal' : 'Nessuna attività'}${K.steps ? ' · ' + K.steps.toLocaleString('it-IT') + ' passi' : ''}</div></div></div>${tab ? weightToday() : ''}</div>`;
+    <div class="small muted">${K.actv ? 'Attività ' + K.actv + ' kcal' : 'Nessuna attività'}${K.steps ? ' · ' + K.steps.toLocaleString('it-IT') + ' passi' : ''}</div>${tab ? `<div class="small" style="color:var(--acc)">${view.kshow ? 'Nascondi il grafico ▴' : 'Grafico degli ultimi 3 mesi ▾'}</div>` : ''}</div></div>${tab ? weightToday() : ''}</div>`;
   P.today = h; h = '';
   // peso
   const man = Object.fromEntries(S.weights.map(w => [w.date, w.kg])), wv2 = D.map(d => man[d] ?? (S.well[d] && S.well[d].weight) ?? null), wl = wv2.filter(x => x);
@@ -1423,7 +1423,7 @@ function vKcal(tab) {
 }
 function vDieta() {
   const K = vKcal(true);
-  return `<h2>Dieta</h2>` + K.today + K.kcal + vPasti(true) + K.weight + K.adapt;
+  return `<h2>Dieta</h2>` + K.today + (view.kshow ? K.kcal : '') + vPasti(true) + K.weight + K.adapt;
 }
 function vProf() {
   const p = S.profile, L = lastWeight(), age = ageOf(p.birth);
@@ -1639,6 +1639,7 @@ document.addEventListener('click', e => {
       for (let d = S.plan.start; d <= today(); d = addD(d, 1)) if (S.intake[d] == null) { const pk = plannedKcal(d); if (pk) S.intake[d] = pk; }
       S.tables.dieta.rows.forEach((r, i) => { if (i < 6) r[2] = String(Math.max(0, Math.round(numP(r[2]) + dc))); });
       S.dietAdj.push({date: today(), dc}); save(); toast('Dieta aggiornata'); rerender(); break; }
+    case 'ktoggle': view.kshow = !view.kshow; rerender(); break;
     case 'pkind': view.pkind = b.dataset.k; rerender(); break;
     case 'pshake': S.pasti.shake.on = !S.pasti.shake.on; save(); rerender(); break;
     case 'pshakepost': S.pasti.shakePost = S.pasti.shakePost === false; save(); rerender(); break;

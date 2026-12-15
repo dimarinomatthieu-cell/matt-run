@@ -1493,8 +1493,8 @@ $('#dlgf').addEventListener('click', e => {
 // valori per 100 g a crudo: proteine, carboidrati, grassi
 const FOOD = {
   pro: {pollo: ['Petto di pollo', 23, 0, 1.5], tacchino: ['Fesa di tacchino', 24, 0, 1.2], manzo: ['Manzo magro', 21, 0, 5], merluzzo: ['Merluzzo / pesce bianco', 17, 0, 0.7],
-    salmone: ['Salmone', 20, 0, 13], tonno: ['Tonno fresco', 23, 0, 1], uova: ['Uova', 12.5, 0.7, 10], lenticchie: ['Lenticchie secche', 23, 51, 1.5], ceci: ['Ceci secchi', 20, 47, 6], tofu: ['Tofu', 13, 2, 8]},
-  carb: {pasta: ['Pasta di semola', 12.5, 72, 1.5], pastaint: ['Pasta integrale', 13, 64, 2.5], riso: ['Riso', 7, 79, 0.6], farro: ['Farro', 15, 67, 2.5], couscous: ['Cous cous', 12.5, 72, 1], patate: ['Patate', 2, 17, 0.1], pane: ['Pane integrale', 9, 42, 2]},
+    salmone: ['Salmone', 20, 0, 13], tonno: ['Tonno fresco', 23, 0, 1], uova: ['Uova', 12.5, 0.7, 10], lenticchie: ['Lenticchie secche', 23, 51, 1.5], ceci: ['Ceci secchi', 20, 47, 6], tofu: ['Tofu', 13, 2, 8], seitan: ['Seitan', 24, 4, 2], quorn: ['Quorn (macinato o pezzetti)', 14.5, 4.5, 2]},
+  carb: {pasta: ['Pasta di semola', 12.5, 72, 1.5], pastaint: ['Pasta integrale', 13, 64, 2.5], riso: ['Riso', 7, 79, 0.6], farro: ['Farro', 15, 67, 2.5], couscous: ['Cous cous', 12.5, 72, 1], patate: ['Patate', 2, 17, 0.1], pane: ['Pane integrale', 9, 42, 2], patdolci: ['Patate dolci', 1.6, 20, 0.1], quinoa: ['Quinoa', 14, 64, 6]},
   veg: ['Verdure miste', 2, 4, 0.3], oil: ['Olio extravergine', 0, 0, 100], nuts: ['Frutta secca (mandorle, noci)', 21, 5, 50]};
 const DAYKIND = [['rest', 'Riposo'], ['forza', 'Forza'], ['facile', 'Facile'], ['qual', 'Qualità'], ['qualForza', 'Qualità + forza'], ['lungo', 'Lungo']];
 const RUNKIND = ['facile', 'qual', 'qualForza', 'lungo'];

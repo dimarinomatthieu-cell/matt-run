@@ -94,7 +94,7 @@ function defaults() {
     runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, daycal: {}, thr: null, thrHist: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: [],
-    seenCoins: null,
+    seenCoins: null, intake: {}, dietAdj: [],
     pasti: {
       fixed: [
         {m: 'Colazione', n: 'Banana', q: '1 media (120 g)', p: 1.3, c: 23, f: 0.4},
@@ -1334,16 +1334,49 @@ function kcalBlock() {
 }
 function bmiOf() { const L = lastWeight(), cm = numP(S.profile.height); if (!L || !(cm > 100)) return null; return L.kg / Math.pow(cm / 100, 2); }
 const bmiCat = b => b < 18.5 ? 'sottopeso' : b < 25 ? 'normopeso' : b < 30 ? 'sovrappeso' : 'obesità';
-function svgStack(D, A, B, h = 160) {
-  const W = 340, L = 36, R = 6, T = 8, Bt = 18, n = D.length, tots = D.map((_, i) => (A[i] || 0) + (B[i] || 0)), mx = Math.max(...tots, 1) * 1.08;
+function svgStack(D, A, B, h = 160, I = null) {
+  const W = 340, L = 36, R = 6, T = 8, Bt = 18, n = D.length, tots = D.map((_, i) => (A[i] || 0) + (B[i] || 0)), mx = Math.max(...tots, ...(I || []).filter(x => x), 1) * 1.08;
   const bw = (W - L - R) / n, Y = v => T + (1 - v / mx) * (h - T - Bt);
   let s = `<svg viewBox="0 0 ${W} ${h}" width="100%" role="img" aria-label="Calorie giornaliere"><line x1="${L}" x2="${W - R}" y1="${h - Bt}" y2="${h - Bt}" stroke="var(--line)"/>
     <text x="${L - 4}" y="${T + 6}" font-size="10" text-anchor="end" fill="var(--muted)">${Math.round(mx)}</text><text x="${L - 4}" y="${h - Bt}" font-size="10" text-anchor="end" fill="var(--muted)">0</text>`;
   D.forEach((d, i) => { const x = L + i * bw + bw * 0.12, w = Math.max(1, bw * 0.76), a = A[i] || 0, b = B[i] || 0;
     if (a) s += `<rect x="${x.toFixed(1)}" y="${Y(a).toFixed(1)}" width="${w.toFixed(1)}" height="${(h - Bt - Y(a)).toFixed(1)}" fill="#4f8cff"/>`;
     if (b) s += `<rect x="${x.toFixed(1)}" y="${Y(a + b).toFixed(1)}" width="${w.toFixed(1)}" height="${(Y(a) - Y(a + b)).toFixed(1)}" fill="#ff4d5e"/>`; });
+  if (I) { let d = ''; I.forEach((v, i) => { if (v == null) return; const x = L + i * bw + bw / 2; d += (d ? 'L' : 'M') + x.toFixed(1) + ' ' + Y(v).toFixed(1); });
+    if (d) s += `<path d="${d}" fill="none" stroke="#4fd18f" stroke-width="2.2" stroke-linejoin="round"/>`; }
   [0, Math.floor((n - 1) / 2), n - 1].forEach(i => s += `<text x="${L + i * bw + bw / 2}" y="${h - 4}" font-size="10" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" fill="var(--muted)">${fmtD(D[i])}</text>`);
   return s + '</svg>';
+}
+// calorie mangiate (dalla dieta del giorno): quelle dei giorni passati restano salvate com'erano
+function plannedKcal(date) {
+  const L = locate(date); if (L.before || L.after) return null;
+  const r = S.tables.dieta.rows[DIETK.indexOf(dayKind(dayInfo(L.w, L.i)))] || [];
+  return Math.round((numP(r[1]) || 0) * 4 + (numP(r[2]) || 0) * 4 + (numP(r[3]) || 0) * 9) || null;
+}
+const intakeAt = d => S.intake[d] ?? plannedKcal(d);
+function weightSeries(days) {
+  const man = Object.fromEntries(S.weights.map(w => [w.date, w.kg])), out = [];
+  for (const d of lastDays(days)) { const v = man[d] ?? (S.well[d] && S.well[d].weight); if (v) out.push({d, v}); }
+  return out;
+}
+// consumo reale dal peso: mangiato medio − variazione di peso × 7700 kcal/kg
+function energyStats() {
+  const W = weightSeries(28), t = today();
+  const res = {n: W.length, span: W.length ? diff(W[W.length - 1].d, W[0].d) : 0};
+  const D = lastDays(28).filter(d => d < t), ks = D.map(d => kcal(d)).filter(k => k.bmr != null);
+  res.estOut = ks.length ? ks.reduce((a, k) => a + k.tot, 0) / ks.length : null;
+  const ins = D.map(intakeAt).filter(x => x); res.inAvg = ins.length ? ins.reduce((a, b) => a + b, 0) / ins.length : null;
+  if (W.length >= 4 && res.span >= 14 && res.inAvg) {
+    const x0 = W[0].d, xs = W.map(w => diff(w.d, x0)), ys = W.map(w => w.v), mx = mean(xs), my = mean(ys);
+    const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+    res.slopeWk = slope * 7; res.real = res.inAvg - slope * 7700; res.ready = true;
+    const L = lastWeight(), tw = numP(S.profile.targetWeight);
+    res.targetWk = tw && L ? (tw > L.kg + 0.3 ? 0.225 : tw < L.kg - 0.3 ? -0.4 : 0) : 0;
+    res.need = res.real + res.targetWk / 7 * 7700; res.delta = res.need - res.inAvg;
+    const last = S.dietAdj[S.dietAdj.length - 1]; res.wait = last ? Math.max(0, 14 - diff(t, last.date)) : 0;
+    res.dc = Math.abs(res.delta) < 80 ? 0 : clamp(Math.round(res.delta / 4 / 10) * 10, -80, 80);
+  }
+  return res;
 }
 function vKcal() {
   const D = lastDays(91), K = kcal(today());
@@ -1359,10 +1392,13 @@ function vKcal() {
     : '<p class="small muted">Ancora nessun peso: inseriscilo ogni giorno nella card della dieta in Oggi.</p>'}</div>`;
   // calorie
   const ks = D.map(d => kcal(d)), A = ks.map(k => k.bmr || 0), B = ks.map(k => k.act), last30 = ks.slice(-31, -1), avg = f => Math.round(last30.reduce((a, k) => a + f(k), 0) / (last30.length || 1));
-  h += `<div class="card"><h3>Calorie, ultimi 3 mesi</h3>${svgStack(D, A, B)}
-    <div class="legend"><span><i style="background:#4f8cff"></i>basali</span><span><i style="background:#ff4d5e"></i>movimento</span></div>
+  const I = D.map(d => d < today() ? intakeAt(d) : null), bal = D.slice(-15, -1).map((d, j) => { const k = ks[ks.length - 15 + j], i = intakeAt(d); return k.bmr != null && i ? i - k.tot : null; }).filter(x => x != null);
+  h += `<div class="card"><h3>Calorie, ultimi 3 mesi</h3>${svgStack(D, A, B, 170, I)}
+    <div class="legend"><span><i style="background:#4f8cff"></i>basali</span><span><i style="background:#ff4d5e"></i>movimento</span><span><i style="background:#4fd18f"></i>mangiate (dieta)</span></div>
+    ${bal.length ? `<p class="small">Bilancio medio ultimi 14 giorni: <b class="${mean(bal) >= 0 ? 'okt' : 'hott'}">${mean(bal) >= 0 ? '+' : ''}${Math.round(mean(bal))} kcal al giorno</b> (mangiate − consumate, secondo le stime)</p>` : ''}
     <p class="small">Media ultimi 30 giorni: <b>${avg(k => k.tot).toLocaleString('it-IT')} kcal</b> al giorno (basali ${avg(k => k.bmr || 0).toLocaleString('it-IT')} · movimento ${avg(k => k.act).toLocaleString('it-IT')})</p>
-    <p class="small muted">Il movimento sono le calorie delle attività del Garmin più una stima dai passi. Le basali sono stimate da peso, altezza, età e sesso del profilo.</p></div>`;
+    <p class="small muted">Il movimento sono le calorie delle attività del Garmin più una stima dai passi. Le basali sono stimate da peso, altezza, età e sesso del profilo. Le mangiate sono quelle della dieta del giorno: l'app dà per scontato che la segui.</p></div>`;
+  h += adaptCard();
   return h;
 }
 function vProf() {
@@ -1479,6 +1515,30 @@ function planDay(kind) {
   fixed.filter(x => ![...order, 'Spuntino pomeriggio', 'Dopo la corsa'].includes(x.m)).forEach(x => { let g = meals.find(y => y.m === x.m); if (!g) { g = {m: x.m, items: []}; meals.splice(meals.length - 1, 0, g); } g.items.push(x); });
   const all = meals.flatMap(x => x.items);
   return {T, meals, tot: {p: sum(all, 'p'), c: sum(all, 'c'), f: sum(all, 'f')}, run};
+}
+function adaptCard() {
+  const E = energyStats(), tw = numP(S.profile.targetWeight);
+  let h = `<div class="card"><h3>📈 Adattamento della dieta</h3>`;
+  if (!E.ready) {
+    const needW = Math.max(0, 4 - E.n), needD = Math.max(0, 14 - E.span);
+    h += `<p class="small">L'app confronta le calorie che mangi con come cambia il tuo peso, e da lì calcola il tuo consumo reale. Più dati ci sono, più è precisa.</p>
+      <div class="bar"><i style="width:${clamp(Math.min(E.n / 4, E.span / 14) * 100, 3, 100)}%"></i></div>
+      <p class="small muted">Servono ancora ${needW ? needW + ' pesat' + (needW === 1 ? 'a' : 'e') : ''}${needW && needD ? ' e ' : ''}${needD ? needD + ' giorn' + (needD === 1 ? 'o' : 'i') + ' di dati' : ''}. Pesati la mattina a digiuno, 2-3 volte a settimana.</p></div>`;
+    return h;
+  }
+  const k = x => Math.round(x).toLocaleString('it-IT'), pct = E.estOut ? (E.real / E.estOut - 1) * 100 : null;
+  h += `<div class="tiles" style="grid-template-columns:repeat(3,1fr)"><div class="tile"><div class="small muted">Consumo reale</div><b>${k(E.real)}</b><div class="small muted">kcal/giorno</div></div>
+    <div class="tile"><div class="small muted">Mangiate</div><b>${k(E.inAvg)}</b><div class="small muted">media dieta</div></div>
+    <div class="tile"><div class="small muted">Peso</div><b>${E.slopeWk >= 0 ? '+' : ''}${E.slopeWk.toFixed(2).replace('.', ',')}</b><div class="small muted">kg/settimana</div></div></div>`;
+  if (pct != null) h += `<p class="small" style="margin-top:8px">Le stime di consumo dell'app sono ${Math.abs(pct) < 3 ? 'precise' : `${pct > 0 ? 'più basse' : 'più alte'} del reale del ${Math.abs(pct).toFixed(0)}%`}.</p>`;
+  const goal = E.targetWk > 0 ? `salire di circa 0,2-0,25 kg a settimana verso ${tw} kg` : E.targetWk < 0 ? `scendere verso ${tw} kg` : 'mantenere il peso';
+  h += `<p class="small">Obiettivo: ${goal}.</p>`;
+  if (E.wait) h += `<p class="small muted">Ultima modifica il ${fmtD(S.dietAdj[S.dietAdj.length - 1].date)}: prossimo controllo tra ${E.wait} giorni, per avere dati nuovi.</p>`;
+  else if (!E.dc) h += `<div class="tip good">La dieta va bene così: il peso si muove come deve.</div>`;
+  else h += `<div class="tip ${E.dc > 0 ? 'good' : 'warn'}">Consiglio: <b>${E.dc > 0 ? '+' : ''}${E.dc} g di carboidrati</b> al giorno (circa ${E.dc > 0 ? '+' : ''}${E.dc * 4} kcal) in tutti i tipi di giorno.</div>
+    <div class="row"><button class="btn" data-act="adapt" data-k="${E.dc}">Applica alla dieta</button></div>`;
+  if (S.dietAdj.length) h += `<p class="small muted" style="margin-top:8px">Modifiche fatte: ${S.dietAdj.map(a => `${fmtD(a.date)} ${a.dc > 0 ? '+' : ''}${a.dc} g`).join(' · ')}</p>`;
+  return h + `</div>`;
 }
 function vPasti() {
   const t = today(), L = locate(t), todayK = !L.before && !L.after ? dayKind(dayInfo(L.w, L.i)) : 'facile';
@@ -1652,6 +1712,7 @@ function render() {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#main [data-count]').forEach(cnt => { const to = +cnt.dataset.count, ms = +cnt.dataset.ms, t0 = performance.now() + 450;
     const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); });
   coinCheck();
+  { const t = today(), pk = plannedKcal(t); if (pk && S.intake[t] !== pk) { S.intake[t] = pk; save(); } }
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());
     if (r.err) toast(r.err); else { toast(`Importate ${r.added} corse. Già presenti: ${r.dup}. Saltate: ${r.skip}.`); render.force = true; render(); } };
@@ -1671,6 +1732,11 @@ document.addEventListener('click', e => {
   const act = b.dataset.act;
   switch (act) {
     case 'detail': if (b.dataset.k === 'pasti' && view.detail !== 'pasti') view.pkind = null; if (view.detail !== b.dataset.k) { view.detail = b.dataset.k; pushNav(); } rerender(); scrollTo(0, 0); break;
+    case 'adapt': { const dc = +b.dataset.k; if (!dc || !confirm(`${dc > 0 ? 'Aggiungere' : 'Togliere'} ${Math.abs(dc)} g di carboidrati al giorno in tutti i tipi di giorno?`)) return;
+      // prima fissa le calorie dei giorni passati, così lo storico non cambia
+      for (let d = S.plan.start; d <= today(); d = addD(d, 1)) if (S.intake[d] == null) { const pk = plannedKcal(d); if (pk) S.intake[d] = pk; }
+      S.tables.dieta.rows.forEach((r, i) => { if (i < 6) r[2] = String(Math.max(0, Math.round(numP(r[2]) + dc))); });
+      S.dietAdj.push({date: today(), dc}); save(); toast('Dieta aggiornata'); rerender(); break; }
     case 'pkind': view.pkind = b.dataset.k; rerender(); break;
     case 'pshake': S.pasti.shake.on = !S.pasti.shake.on; save(); rerender(); break;
     case 'pshakepost': S.pasti.shakePost = S.pasti.shakePost === false; save(); rerender(); break;

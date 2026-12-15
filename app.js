@@ -1139,24 +1139,32 @@ function calIcs(out) {
   L.push('END:VCALENDAR');
   return L.join('\r\n');
 }
-function calCard() {
+function vCal() {
   const {T, out} = calPlan(), c = S.cal || {after: 45, before: 45};
   const timed = out.filter(e => !e.allDay).length;
-  const st = T ? `Turni letti: <b>${esc(T.who)}</b>, dal ${fmtD(T.from)} al ${fmtD(T.to)}.` : `Nessun turno trovato: apri «I miei turni» in questo browser e leggi il piano.`;
-  const list = out.slice(0, 14).map(e => `<li>${esc(fmtD(e.date))} · ${e.allDay ? 'tutto il giorno' : m2hm(e.start) + '–' + m2hm(e.end)} · ${esc(e.title)} <span class="muted">(${esc(e.why)})</span></li>`).join('');
-  return `<details><summary><span class="wk-title">Allenamenti nel calendario</span></summary><div class="in small">
-    <p>${st}</p>
-    <p>Turno di mattina: l'allenamento inizia dopo il lavoro. Turno dalle ${LATE} in poi: finisce prima del turno. Giorno libero o senza turno letto: evento di tutto il giorno, lo fai quando vuoi.</p>
-    <div class="row"><label>Minuti dopo il turno <input id="cala" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.after)}"></label>
-      <label>Minuti di margine prima del turno <input id="calb" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.before)}"></label></div>
-    <div class="row"><button class="btn ghost sm" data-act="calsave">Salva</button><button class="btn sm" data-act="calics" ${out.length ? '' : 'disabled'}>Scarica allenamenti (${out.length})</button></div>
-    <p class="muted">${timed} con orario accanto al turno, ${out.length - timed} di tutto il giorno. Importali in un calendario «Allenamenti» blu. Se cambiano scheda o turni, scaricali di nuovo.</p>
-    ${list ? `<ul>${list}</ul>${out.length > 14 ? `<p class="muted">… e altri ${out.length - 14}.</p>` : ''}` : ''}</div></details>`;
+  let h = `<h2>Allenamenti nel calendario</h2>
+    <p class="small muted">Gli allenamenti della scheda vanno nel calendario del telefono, sistemati attorno ai turni di lavoro letti con «I miei turni».</p>`;
+  h += T ? `<div class="card status green"><h3>Turni letti</h3><p class="small"><b>${esc(T.who)}</b>, dal ${fmtD(T.from)} al ${fmtD(T.to)}.</p>
+      <p class="small muted">Quando arriva il piano del mese nuovo, leggilo in «I miei turni» e poi torna qui a scaricare di nuovo.</p></div>`
+    : `<div class="card status amber"><h3>Nessun turno letto</h3><p class="small">Apri <a href="../turni/">I miei turni</a> in questo browser e leggi il PDF del piano. Intanto gli allenamenti vanno come eventi di tutto il giorno.</p></div>`;
+  h += `<div class="card"><h3>Regole</h3>
+    <p class="small"><b>Turno di mattina</b> (inizio prima delle ${LATE}): l'allenamento inizia dopo il lavoro.<br><b>Turno tardi</b> (dalle ${LATE} in poi): l'allenamento finisce prima del turno, con il tempo per la doccia.<br><b>Giorno libero</b> o senza turno letto: evento di tutto il giorno, lo fai quando vuoi.</p>
+    <label for="cala">Minuti tra la fine del turno e l'inizio dell'allenamento</label><input id="cala" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.after)}">
+    <label for="calb">Minuti tra la fine dell'allenamento e l'inizio del turno</label><input id="calb" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.before)}">
+    <div class="row"><button class="btn ghost sm" data-act="calsave">Salva le regole</button></div></div>`;
+  h += `<div class="card"><h3>Nel calendario</h3>
+    <p class="small">${out.length} allenamenti da oggi alla fine della scheda: <b>${timed}</b> con orario accanto al turno, <b>${out.length - timed}</b> di tutto il giorno.</p>
+    <div class="row"><button class="btn" data-act="calics" ${out.length ? '' : 'disabled'}>Scarica allenamenti</button></div>
+    <p class="small muted">Apri il file e scegli il calendario «Allenamenti» blu (la prima volta crealo: Calendario Samsung › ☰ › Gestisci calendari › +). Se cambiano scheda o turni, scaricalo di nuovo.</p></div>`;
+  if (out.length) h += `<div class="card"><h3>Prossimi allenamenti</h3><div class="callist">${out.map(e => `<div class="calrow${e.allDay ? ' allday' : ''}">
+      <div class="cd"><b>${esc(DAYN[(parseD(e.date).getDay() + 6) % 7])} ${esc(fmtD(e.date))}</b><span>${e.allDay ? 'tutto il giorno' : m2hm(e.start) + '–' + m2hm(e.end)}</span></div>
+      <div><div>${esc(e.title)}</div><div class="small muted">${esc(e.why)} · circa ${e.min} min</div></div></div>`).join('')}</div></div>`;
+  return h;
 }
 
 function vAltro() {
   const p = S.profile;
-  let h = `<h2>Impostazioni</h2>` + garminCard() + calCard();
+  let h = `<h2>Impostazioni</h2>` + garminCard();
   h += `<details><summary><span class="wk-title">Installa sul telefono</span></summary><div class="in small">
     <p>In Chrome su Android: apri l'app, tocca i tre puntini › «Installa app» (o «Aggiungi a schermata Home»). Comparirà l'icona rosa di Matt.</p>
     <p>Una volta installata funziona anche offline: scheda e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
@@ -1438,13 +1446,13 @@ function coinCheck() {
 }
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['altro', 'Impostazioni']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['cal', '📅 Calendario'], ['altro', 'Impostazioni']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }
   render.pending = false; render.force = false;
   $('#nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" ${view.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
-  $('#main').innerHTML = view.detail ? vDetail(view.detail) : ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, pig: vPig})[view.tab]();
+  $('#main').innerHTML = view.detail ? vDetail(view.detail) : ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, pig: vPig, cal: vCal})[view.tab]();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#main [data-count]').forEach(cnt => { const to = +cnt.dataset.count, ms = +cnt.dataset.ms, t0 = performance.now() + 450;
     const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); });
   coinCheck();

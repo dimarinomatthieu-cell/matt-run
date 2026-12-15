@@ -495,13 +495,17 @@ function raceModel(date = today()) {
   const km4 = sumKm(S.runs.filter(r => r.date <= date && diff(date, r.date) < 28)) / 4;
   return {vdot: v, parts, km4};
 }
-// correzione di resistenza per le distanze lunghe, in base ai km settimanali (come fa il Garmin)
-function endur(km, km4) {
-  if (km > 30) return 1 + clamp((70 - km4) / 50, 0, 1) * 0.07;
-  if (km > 15) return 1 + clamp((50 - km4) / 30, 0, 1) * 0.03;
-  return 1;
+// rapporti tra le distanze calibrati sulle previsioni del tuo Garmin (5 km 20:51, 10 km 44:59, mezza 1:42:57, maratona 3:48:37):
+// esponente di affaticamento per tratto, al posto di quello di Daniels che per te dà mezza e maratona troppo veloci
+const GKM = [[5, 2699 / 2.1575], [10, 2699], [21.0975, 2699 * 2.2886], [42.195, 2699 * 2.2886 * 2.2207]];
+function scaleFrom10(t10, km) {
+  if (Math.abs(km - 10) < 1e-6) return t10;
+  let i = 0; while (i < GKM.length - 2 && km > GKM[i + 1][0]) i++;
+  const [d1, g1] = GKM[i], [d2, g2] = GKM[i + 1], e = Math.log(g2 / g1) / Math.log(d2 / d1);
+  // tempo Garmin alla distanza km (interpolato), riportato al tuo 10 km attuale
+  return t10 * (g1 * Math.pow(km / d1, e)) / 2699;
 }
-function predT(km, date = today(), M = raceModel(date)) { return M ? timeFor(M.vdot, km) * endur(km, M.km4) : null; }
+function predT(km, date = today(), M = raceModel(date)) { return M ? scaleFrom10(timeFor(M.vdot, 10), km) : null; }
 // prestazione di riferimento attuale
 function fitness() {
   const M = raceModel(); if (!M) return null;
@@ -800,8 +804,8 @@ function vDetail(k) {
   }
   if (F) { h += `<div class="card"><h3>Tutte le distanze</h3><div class="preds">${opts.map(([k, l]) => `<div><span class="small muted">${l}</span><b>${dur(F.pred(k))}</b><span class="small muted">${fp(F.pred(k) / k)}/km</span></div>`).join('')}</div></div>`;
     h += `<div class="card"><h3>Come è calcolata</h3>${F.M.parts.map(p => `<div class="run"><div><b>${esc(p.label)}</b><div class="small muted">da sola: 10 km in ${dur(timeFor(p.v, 10))}</div></div><div class="p">${Math.round(p.share * 100)}%</div></div>`).join('')}
-      <p class="small" style="margin-top:8px">Indice di forma combinato: <b>${F.M.vdot.toFixed(1)}</b> · ${F.M.km4.toFixed(0)} km a settimana nell'ultimo mese${endur(21.1, F.M.km4) > 1 ? ` (mezza e maratona rallentate del ${((endur(42.2, F.M.km4) - 1) * 100).toFixed(0)}% al massimo per il volume)` : ''}</p>
-      <p class="small muted">Si aggiorna da sola a ogni sincronizzazione. Usa il modello di Daniels partendo da quello che misuri correndo: il passo di soglia del Garmin, più le tue gare, test e sforzi continui duri (le ripetute non contano). Una gara o un test recente pesa più di tutto. Il VO2 Max non entra nel calcolo: è il tuo tetto fisiologico e farebbe sembrare i tempi più veloci del reale.</p></div>`; }
+      <p class="small" style="margin-top:8px">Indice di forma: <b>${F.M.vdot.toFixed(1)}</b> · ${F.M.km4.toFixed(0)} km a settimana nell'ultimo mese</p>
+      <p class="small muted">Si aggiorna da sola a ogni sincronizzazione. Usa il modello di Daniels partendo da quello che misuri correndo: il passo di soglia del Garmin, più le tue gare, test e sforzi continui duri (le ripetute non contano). Una gara o un test recente pesa più di tutto. Dal 10 km le altre distanze si ricavano con i rapporti delle tue previsioni Garmin. Il VO2 Max non entra nel calcolo: è il tuo tetto fisiologico e farebbe sembrare i tempi più veloci del reale.</p></div>`; }
   return h;
 }
 

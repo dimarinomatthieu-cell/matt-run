@@ -1425,7 +1425,7 @@ function vKcal(tab) {
 }
 function vDieta() {
   const K = vKcal(true);
-  return `<h2>Dieta</h2>` + K.today + (view.kshow ? K.kcal : '') + (view.wshow ? K.weight : '') + vPasti(true) + K.adapt;
+  return `<h2>Dieta</h2>` + K.today + (view.kshow ? K.kcal : '') + (view.wshow ? K.weight : '') + vPasti(true);
 }
 function vProf() {
   const p = S.profile, L = lastWeight(), age = ageOf(p.birth);
@@ -1572,7 +1572,8 @@ function vPasti(tab) {
   let h = (tab ? `<h2 style="margin-top:22px">${kind === todayK ? 'La dieta di oggi' : 'Dieta per un giorno di ' + DAYKIND.find(x => x[0] === kind)[1].toLowerCase()}</h2>` : `<button class="back" data-act="dback">‹ Indietro</button><h2>Pasti di esempio</h2>`) + `
     <div class="seg wrap">${DAYKIND.map(([k, l]) => `<button data-act="pkind" data-k="${k}" ${k === kind ? 'aria-pressed="true"' : ''}>${l}${k === todayK ? ' · oggi' : ''}</button>`).join('')}</div>
     <div class="card"><div class="small muted">Obiettivo della giornata</div>${macroLine({p: D.T.p, c: D.T.c, f: D.T.f})}
-    <div class="small muted" style="margin-top:6px">Con questi pasti: <b style="color:var(--ink)">${f1(D.tot.p)} g proteine · ${f1(D.tot.c)} g carboidrati · ${f1(D.tot.f)} g grassi</b> · circa ${f1(D.tot.p * 4 + D.tot.c * 4 + D.tot.f * 9).toLocaleString('it-IT')} kcal. Pesi a crudo.</div></div>`;
+    <div class="small muted" style="margin-top:6px">Con questi pasti: <b style="color:var(--ink)">${f1(D.tot.p)} g proteine · ${f1(D.tot.c)} g carboidrati · ${f1(D.tot.f)} g grassi</b> · circa ${f1(D.tot.p * 4 + D.tot.c * 4 + D.tot.f * 9).toLocaleString('it-IT')} kcal. Pesi a crudo.</div>${tab ? `<div class="small" data-act="mtoggle" style="color:var(--acc);cursor:pointer;margin-top:8px">${view.mshow || view.edit === 'pasti' ? 'Nascondi adattamento e alimenti fissi ▴' : 'Adattamento della dieta e alimenti fissi ▾'}</div>` : ''}</div>`;
+  const h0 = h; h = '';
   const opt = (grp, sel) => Object.entries(FOOD[grp]).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v[0]}</option>`).join('');
   for (const M of D.meals) {
     const mp = M.items.reduce((a, x) => a + (+x.p || 0), 0), mc = M.items.reduce((a, x) => a + (+x.c || 0), 0), mf = M.items.reduce((a, x) => a + (+x.f || 0), 0);
@@ -1585,6 +1586,7 @@ function vPasti(tab) {
   }
   h += `<div class="row"><button class="btn ${P.shake.on ? 'ghost' : ''}" data-act="pshake">${P.shake.on ? 'Togli lo shaker pre-nanna' : '+ Shaker proteico pre-nanna'}</button>
     <button class="btn ${P.shakePost !== false ? 'ghost' : ''}" data-act="pshakepost">${P.shakePost !== false ? 'Togli lo shaker dopo la corsa' : '+ Shaker dopo la corsa'}</button></div>`;
+  const meals = h; h = '';
   // modifica degli alimenti fissi
   if (view.edit !== 'pasti') h += `<div class="card"><h3>Alimenti fissi</h3><p class="small muted">Colazione, spuntini, bevande e shaker: nome, quantità e macro sono modificabili. Pranzo e cena si calcolano da soli.</p><div class="row"><button class="btn ghost sm" data-act="pedit">Modifica</button></div></div>`;
   else {
@@ -1597,7 +1599,8 @@ function vPasti(tab) {
       <div class="row"><button class="btn ghost sm" data-act="padd">+ Alimento</button><button class="btn sm" data-act="psavep">Salva</button><button class="btn ghost sm" data-act="tcancel">Annulla</button></div></div>`;
   }
   h += `<p class="small muted">Valori indicativi per 100 g a crudo. L'olio è limitato a ${P.oilMax} g a pasto: se servono più grassi, il resto diventa frutta secca.</p>`;
-  return h;
+  if (!tab) return h0 + meals + h;
+  return h0 + (view.mshow || view.edit === 'pasti' ? adaptCard() + h : '') + meals;
 }
 function readPasti() {
   const P = S.pasti;
@@ -1641,6 +1644,7 @@ document.addEventListener('click', e => {
       for (let d = S.plan.start; d <= today(); d = addD(d, 1)) if (S.intake[d] == null) { const pk = plannedKcal(d); if (pk) S.intake[d] = pk; }
       S.tables.dieta.rows.forEach((r, i) => { if (i < 6) r[2] = String(Math.max(0, Math.round(numP(r[2]) + dc))); });
       S.dietAdj.push({date: today(), dc}); save(); toast('Dieta aggiornata'); rerender(); break; }
+    case 'mtoggle': view.mshow = !(view.mshow || view.edit === 'pasti'); if (!view.mshow) view.edit = null; rerender(); break;
     case 'wtoggle': view.wshow = !view.wshow; rerender(); break;
     case 'ktoggle': view.kshow = !view.kshow; rerender(); break;
     case 'pkind': view.pkind = b.dataset.k; rerender(); break;

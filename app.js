@@ -505,7 +505,16 @@ function scaleFrom10(t10, km) {
   // tempo Garmin alla distanza km (interpolato), riportato al tuo 10 km attuale
   return t10 * (g1 * Math.pow(km / d1, e)) / 2699;
 }
-function predT(km, date = today(), M = raceModel(date)) { return M ? scaleFrom10(timeFor(M.vdot, 10), km) : null; }
+// taratura sul Garmin: il 15/12/2026 il Garmin prevedeva 44:59 sui 10 km. L'app confronta la sua stima di quel giorno
+// e corregge tutte le previsioni con lo stesso fattore; da lì in poi seguono da sole soglia, test e gare
+const GCAL = {date: '2026-12-15', t10: 2699};
+function calK() {
+  const key = Object.keys(S.thrHist || {}).length + '|' + S.runs.length;
+  if (calK.key === key) return calK.k;
+  const M = raceModel(GCAL.date); calK.key = key;
+  calK.k = M ? clamp(GCAL.t10 / timeFor(M.vdot, 10), 0.85, 1.15) : 1; return calK.k;
+}
+function predT(km, date = today(), M = raceModel(date)) { return M ? scaleFrom10(timeFor(M.vdot, 10) * calK(), km) : null; }
 // prestazione di riferimento attuale
 function fitness() {
   const M = raceModel(); if (!M) return null;
@@ -803,8 +812,8 @@ function vDetail(k) {
       <p class="small">${change(vs[0] / km, vs[vs.length - 1] / km, v => Math.round(v) + 's', false, '/km')} · tempo ${dur(vs[vs.length - 1])} · mancano ${vs[vs.length - 1] > goal ? dur(vs[vs.length - 1] - goal) + ' all\'obiettivo' : '0: obiettivo raggiunto! 🎉'}</p></div>`;
   }
   if (F) { h += `<div class="card"><h3>Tutte le distanze</h3><div class="preds">${opts.map(([k, l]) => `<div><span class="small muted">${l}</span><b>${dur(F.pred(k))}</b><span class="small muted">${fp(F.pred(k) / k)}/km</span></div>`).join('')}</div></div>`;
-    h += `<div class="card"><h3>Come è calcolata</h3>${F.M.parts.map(p => `<div class="run"><div><b>${esc(p.label)}</b><div class="small muted">da sola: 10 km in ${dur(timeFor(p.v, 10))}</div></div><div class="p">${Math.round(p.share * 100)}%</div></div>`).join('')}
-      <p class="small" style="margin-top:8px">Indice di forma: <b>${F.M.vdot.toFixed(1)}</b> · ${F.M.km4.toFixed(0)} km a settimana nell'ultimo mese</p>
+    h += `<div class="card"><h3>Come è calcolata</h3>${F.M.parts.map(p => `<div class="run"><div><b>${esc(p.label)}</b><div class="small muted">da sola: 10 km in ${dur(timeFor(p.v, 10) * calK())}</div></div><div class="p">${Math.round(p.share * 100)}%</div></div>`).join('')}
+      <p class="small" style="margin-top:8px">Indice di forma: <b>${F.M.vdot.toFixed(1)}</b> · ${F.M.km4.toFixed(0)} km a settimana nell'ultimo mese · taratura sul Garmin del ${fmtD(GCAL.date)}: ${calK() >= 1 ? '+' : ''}${((calK() - 1) * 100).toFixed(1)}%</p>
       <p class="small muted">Si aggiorna da sola a ogni sincronizzazione. Usa il modello di Daniels partendo da quello che misuri correndo: il passo di soglia del Garmin, più le tue gare, test e sforzi continui duri (le ripetute non contano). Una gara o un test recente pesa più di tutto. Dal 10 km le altre distanze si ricavano con i rapporti delle tue previsioni Garmin. Il VO2 Max non entra nel calcolo: è il tuo tetto fisiologico e farebbe sembrare i tempi più veloci del reale.</p></div>`; }
   return h;
 }

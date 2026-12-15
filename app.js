@@ -72,7 +72,7 @@ function originalPlan() {
 function defaults() {
   return {
     v: 2,
-    cal: {after: 45, before: 45},
+    cal: {after: 45, before: 45, warm: 30},
     profile: {name: 'Matt', birth: '', height: '', sex: 'M', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:30 al km a 180 bpm'},
     goal: {dist: 10, sec: 2400, label: '10 km sotto i 40 minuti'},
     plan: originalPlan(),
@@ -1114,7 +1114,8 @@ function calEvent(date, T, c) { // allenamento di un giorno, con l'orario consig
   const d = dayInfo(L.w, L.i), forza = [d.fa, d.fb].filter(Boolean).join(', ');
   if (d.off) return null;
   const title = d.rest ? forza : (d.race ? '🏁 ' : '🏃 ') + d.t + (forza ? ' + ' + forza.replace(/, dopo la corsa/i, '') : '');
-  const ev = {date, title, min: sessMin(d.rest ? '' : d.t, !!forza) - (d.rest ? 5 : 0), allDay: true, why: 'libero'};
+  const warm = d.rest ? 0 : (c.warm ?? 30); // riscaldamento prima della corsa
+  const ev = {date, title, warm, min: sessMin(d.rest ? '' : d.t, !!forza) - (d.rest ? 5 : 0) + warm, allDay: true, why: 'libero'};
   const sh = T && T.map[date];
   if (!sh) ev.why = 'nessun turno letto';
   else if (sh.s && !d.race) {
@@ -1127,7 +1128,7 @@ function calEvent(date, T, c) { // allenamento di un giorno, con l'orario consig
   return ev;
 }
 function calPlan() { // allenamenti da oggi alla fine della scheda
-  const T = shifts(), out = [], c = S.cal || {after: 45, before: 45};
+  const T = shifts(), out = [], c = S.cal || {after: 45, before: 45, warm: 30};
   const end = addD(S.plan.start, NW() * 7 - 1);
   for (let date = S.plan.start > today() ? S.plan.start : today(); date <= end; date = addD(date, 1)) {
     if (isSkip(date)) continue;
@@ -1138,7 +1139,7 @@ function calPlan() { // allenamenti da oggi alla fine della scheda
 // riquadro "a che ora" per le card di oggi e domani (solo se i turni di quel giorno sono stati letti)
 function slotBox(date) {
   const T = shifts(); if (!T || !T.map[date]) return '';
-  const ev = calEvent(date, T, S.cal || {after: 45, before: 45}); if (!ev) return '';
+  const ev = calEvent(date, T, S.cal || {after: 45, before: 45, warm: 30}); if (!ev) return '';
   return ev.allDay ? `<div class="slot free"><b>Quando vuoi</b><small>giorno libero</small></div>`
     : `<div class="slot"><b>${m2hm(ev.start)}</b><span>fino alle ${m2hm(ev.end)}</span><small>${esc(ev.why)}</small></div>`;
 }
@@ -1149,7 +1150,7 @@ function calIcs(out) {
     'BEGIN:STANDARD', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD', 'END:VTIMEZONE'];
   const tx = s => s.replace(/[\\,;]/g, ' ').replace(/\n/g, ' ');
   for (const e of out) {
-    L.push('BEGIN:VEVENT', 'UID:mattrun-' + e.date + '@matt-run', 'DTSTAMP:' + now, 'SUMMARY:' + tx(e.title), 'DESCRIPTION:' + tx('Circa ' + e.min + ' minuti. ' + (e.allDay ? 'Giorno libero: fallo quando vuoi.' : 'Messo ' + e.why + '.')), 'COLOR:dodgerblue');
+    L.push('BEGIN:VEVENT', 'UID:mattrun-' + e.date + '@matt-run', 'DTSTAMP:' + now, 'SUMMARY:' + tx(e.title), 'DESCRIPTION:' + tx('Circa ' + e.min + ' minuti' + (e.warm ? ' con ' + e.warm + ' di riscaldamento' : '') + '. ' + (e.allDay ? 'Giorno libero: fallo quando vuoi.' : 'Messo ' + e.why + '.')), 'COLOR:dodgerblue');
     if (e.allDay) L.push('DTSTART;VALUE=DATE:' + f(e.date), 'DTEND;VALUE=DATE:' + f(addD(e.date, 1)), 'TRANSP:TRANSPARENT');
     else L.push('DTSTART;TZID=Europe/Zurich:' + f(e.date) + 'T' + f(m2hm(e.start)) + '00', 'DTEND;TZID=Europe/Zurich:' + f(e.date) + 'T' + f(m2hm(e.end)) + '00');
     L.push('END:VEVENT');
@@ -1158,7 +1159,7 @@ function calIcs(out) {
   return L.join('\r\n');
 }
 function vCal() {
-  const {T, out} = calPlan(), c = S.cal || {after: 45, before: 45};
+  const {T, out} = calPlan(), c = S.cal || {after: 45, before: 45, warm: 30};
   const timed = out.filter(e => !e.allDay).length;
   let h = `<h2>Allenamenti nel calendario</h2>
     <p class="small muted">Gli allenamenti della scheda vanno nel calendario del telefono, sistemati attorno ai turni di ${esc(ME)} letti con «I miei turni». I turni dei colleghi non contano.</p>`;
@@ -1169,6 +1170,7 @@ function vCal() {
     <p class="small"><b>Turno di mattina</b> (inizio prima delle ${LATE}): l'allenamento inizia dopo il lavoro.<br><b>Turno tardi</b> (dalle ${LATE} in poi): l'allenamento finisce prima del turno, con il tempo per la doccia.<br><b>Giorno libero</b> o senza turno letto: evento di tutto il giorno, lo fai quando vuoi.</p>
     <label for="cala">Minuti tra la fine del turno e l'inizio dell'allenamento</label><input id="cala" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.after)}">
     <label for="calb">Minuti tra la fine dell'allenamento e l'inizio del turno</label><input id="calb" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.before)}">
+    <label for="calw">Minuti di riscaldamento (aggiunti alla durata della corsa)</label><input id="calw" type="number" inputmode="numeric" min="0" max="90" value="${esc(c.warm ?? 30)}">
     <div class="row"><button class="btn ghost sm" data-act="calsave">Salva le regole</button></div></div>`;
   h += `<div class="card"><h3>Nel calendario</h3>
     <p class="small">${out.length} allenamenti da oggi alla fine della scheda: <b>${timed}</b> con orario accanto al turno, <b>${out.length - timed}</b> di tutto il giorno.</p>
@@ -1176,7 +1178,7 @@ function vCal() {
     <p class="small muted">Apri il file e scegli il calendario «Allenamenti» blu (la prima volta crealo: Calendario Samsung › ☰ › Gestisci calendari › +). Se cambiano scheda o turni, scaricalo di nuovo.</p></div>`;
   if (out.length) h += `<div class="card"><h3>Prossimi allenamenti</h3><div class="callist">${out.map(e => `<div class="calrow${e.allDay ? ' allday' : ''}">
       <div class="cd"><b>${esc(DAYN[(parseD(e.date).getDay() + 6) % 7])} ${esc(fmtD(e.date))}</b><span>${e.allDay ? 'tutto il giorno' : m2hm(e.start) + '–' + m2hm(e.end)}</span></div>
-      <div><div>${esc(e.title)}</div><div class="small muted">${esc(e.why)} · circa ${e.min} min</div></div></div>`).join('')}</div></div>`;
+      <div><div>${esc(e.title)}</div><div class="small muted">${esc(e.why)} · circa ${e.min} min${e.warm ? ', riscaldamento compreso' : ''}</div></div></div>`).join('')}</div></div>`;
   return h;
 }
 
@@ -1542,8 +1544,8 @@ document.addEventListener('click', e => {
     case 'psave': { const p = S.profile; p.name = $('#pn').value.trim(); p.targetWeight = $('#ptw').value.trim(); p.refLabel = $('#prl').value.trim();
       const k = numP($('#prk').value), s = timeP($('#prs').value); if (k > 0) p.refKm = k; if (s > 0) p.refSec = s; p.threshold = $('#pth').value.trim();
       save(); toast('Profilo salvato'); rerender(); break; }
-    case 'calsave': { const a = numP($('#cala').value), z = numP($('#calb').value);
-      S.cal = {after: a >= 0 && a <= 240 ? Math.round(a) : 45, before: z >= 0 && z <= 240 ? Math.round(z) : 45}; save(); toast('Salvato'); rerender(); break; }
+    case 'calsave': { const a = numP($('#cala').value), z = numP($('#calb').value), wm = numP($('#calw').value);
+      S.cal = {after: a >= 0 && a <= 240 ? Math.round(a) : 45, before: z >= 0 && z <= 240 ? Math.round(z) : 45, warm: wm >= 0 && wm <= 90 ? Math.round(wm) : 30}; save(); toast('Salvato'); rerender(); break; }
     case 'calics': { const {out} = calPlan(); if (!out.length) return toast('Nessun allenamento da inserire');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([calIcs(out)], {type: 'text/calendar'}));
       a.download = 'allenamenti-' + today() + '.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);

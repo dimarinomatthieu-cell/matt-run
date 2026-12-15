@@ -94,7 +94,7 @@ function defaults() {
     runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, daycal: {}, thr: null, thrHist: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: [],
-    seenCoins: null, intake: {}, dietAdj: [],
+    chat: [], judged: null, chatUnread: 0, intake: {}, dietAdj: [],
     pasti: {
       fixed: [
         {m: 'Colazione', n: 'Banana', q: '1 media (120 g)', p: 1.3, c: 23, f: 0.4},
@@ -706,6 +706,7 @@ function macroLine(m) { return `<div class="stat"><div><b>${esc(m.p)} g</b><span
 function header() {
   return `<div class="top"><img src="icons/icon-192.png" alt=""><h1>Matt Run</h1><span class="sp"></span>
     ${syncOn() ? `<button class="pill on" data-act="sync" aria-label="Sincronizza le corse">${view.syncing ? 'Sincronizzo…' : 'Garmin ↻'}</button>` : `<button class="pill" data-tab="altro">Garmin non collegato</button>`}
+    <button class="avatar chatbtn" data-act="detail" data-k="chat" aria-label="Chat del coach">${CHAT_ICO}${S.chatUnread ? `<i class="badge">${S.chatUnread}</i>` : ''}</button>
     <button class="avatar ${isBday() ? 'bday' : ''}" data-act="detail" data-k="prof" aria-label="Profilo">${PROF_ICO}</button></div>`;
 }
 
@@ -795,6 +796,7 @@ function vDetail(k) {
   if (k === 'prof') return vProf();
   if (k === 'kcal') return vKcal();
   if (k === 'pasti') return vPasti();
+  if (k === 'chat') return vChat();
   const D = lastDays(91);
   if (k === 'vo2') {
     const g = D.map(d => wv(d, 'vo2')), has = g.some(x => x);
@@ -1609,6 +1611,83 @@ function readPasti() {
   const v = numP($('#pveg')?.value), o = numP($('#poil')?.value); if (v >= 0) P.veg = Math.round(v); if (o >= 0) P.oilMax = Math.round(o);
 }
 
+
+/* ---------------- il coach ironico: giudizio a fine corsa e chat ---------------- */
+const CHAT_ICO = '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.6 3.6c-.4.3-.9 0-.9-.4V17H4a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 4 4.5z" fill="currentColor"/><circle cx="8" cy="10.8" r="1.3" fill="#0b0b0d"/><circle cx="12" cy="10.8" r="1.3" fill="#0b0b0d"/><circle cx="16" cy="10.8" r="1.3" fill="#0b0b0d"/></svg>';
+const hashS = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const pick = (a, seed) => a[seed % a.length];
+function ritmoRange(re) { const r = S.tables.ritmi.rows.find(x => re.test(x[0])); if (!r) return null;
+  const m = String(r[1]).match(/(\d:\d{2})(?:\s*-\s*(\d:\d{2}))?/); if (!m) return null; const a = timeP(m[1]), b = m[2] ? timeP(m[2]) : a + 10; return [Math.min(a, b), Math.max(a, b)]; }
+function judgeRun(r) {
+  const L = locate(r.date), d = !L.before && !L.after ? dayInfo(L.w, L.i) : null, t = d ? d.t : '', sd = hashS(r.id);
+  const p = r.sec / r.km, P = fp(p), km = r.km.toFixed(1).replace('.', ','), pk = (t.match(/(\d+(?:[.,]\d+)?) km/) || [])[1];
+  const plannedKm = pk ? numP(pk) : null, hrHi = r.hr && r.hr > 0.85 * hrMaxEst();
+  let vote = 8, lines = [];
+  const say = (v, arr) => { vote = v; lines.push(pick(arr, sd)); };
+  if (!d) say(7, [`${km} km fuori scheda a ${P}/km. Nessuno te l'aveva chiesto, ma apprezzo l'iniziativa.`, `Corsa libera: ${km} km a ${P}/km. La scheda non ne sa niente, facciamo finta di niente anche noi.`]);
+  else if (d.rest) say(6, [`Oggi era RIPOSO. Hai corso ${km} km a ${P}/km. Le tue gambe hanno chiamato il sindacato.`, `${km} km in un giorno di riposo. Il riposo è un allenamento anche lui, sai? Ma va bene, lo dico al tuo ego.`, `Giorno di riposo, ${km} km corsi. Il recupero ti saluta con la manina dalla finestra.`]);
+  else if (d.race || /GARA/.test(t) || r.race) say(9, [`Gara! ${km} km a ${P}/km. Qualunque cosa dica il cronometro, oggi sei un eroe (con le gambe di legno).`, `Giorno di gara: ${P}/km di media. Adesso puoi mangiare tutto, il coach si gira dall'altra parte.`]);
+  else if (/TEST/.test(t)) say(9, [`Test fatto: ${km} km a ${P}/km. I dati non mentono, tu forse un po' sì quando dici "andavo piano".`, `Test archiviato a ${P}/km. Il Garmin prende appunti, io prendo i pop-corn.`]);
+  else if (d.q) {
+    const ld = r.load || 0;
+    if (ld && ld < 40) say(6, [`Seduta di qualità con un carico di ${ld}. Qualità sì, ma quella del divano?`, `Ripetute leggerine (carico ${ld}). Le hai fatte o le hai solo pensate forte?`]);
+    else say(8.5, [`Qualità fatta: ${km} km a ${P}/km di media, ripetute comprese. I polmoni chiedono le ferie, il 40' ringrazia.`, `Seduta dura archiviata. Media ${P}/km (che con le ripetute non vuol dire niente, ma fa scena).`, `Ripetute: fatte. Dignità: forse. Progressi: sicuro.`]);
+    if (hrHi) lines.push(`Media di ${r.hr} bpm: il cuore ha fatto più straordinari di te in ufficio.`);
+  } else {
+    const rg = /^Lungo/i.test(t) ? ritmoRange(/lungo/i) : /^Medio/i.test(t) ? ritmoRange(/medio/i) : ritmoRange(/facile/i), kind = /^Lungo/i.test(t) ? 'lungo' : /^Medio/i.test(t) ? 'medio' : 'facile';
+    if (rg && /allunghi/i.test(t)) rg[0] -= 12; // gli allunghi alzano la media
+    if (rg && p < rg[0] - 12) say(kind === 'medio' ? 8 : 6.5, kind === 'facile' ? [`"Facile", dicevi. ${P}/km. Facile per chi, per Kipchoge?`, `Corsa facile a ${P}/km: l'unica cosa facile qui è capire che sei andato troppo forte.`, `${P}/km in un giorno facile. Il tuo ego ha corso, le tue gambe lo pagano domani.`]
+      : kind === 'lungo' ? [`Lungo a ${P}/km: lungo sì, lento no. Il lungo lento si chiama così per un motivo.`, `Hai trasformato il lungo in un medio. Ambizioso. Incosciente. Ma ambizioso.`]
+      : [`Medio a ${P}/km, più veloce del previsto. Tutto bene a casa?`]);
+    else if (rg && p > rg[1] + 25) say(7, [`${P}/km: più che una corsa, una passeggiata col cane. Senza cane.`, `Ritmo ${P}/km. Rilassato, zen, quasi fermo. Ma l'importante è uscire, giusto?`, `${P}/km. Ti stavi godendo il panorama, vero?`]);
+    else say(9, kind === 'facile' ? [`Facile davvero, a ${P}/km. Disciplina da monaco tibetano. Sono quasi commosso.`, `${km} km a ${P}/km: esattamente come da scheda. Chi sei e cosa hai fatto a ${esc(S.profile.name || 'Matt')}?`, `Corsa facile fatta facile. Raro come un parcheggio libero in centro.`]
+      : kind === 'lungo' ? [`Lungo da manuale: ${km} km a ${P}/km. Le gambe ti odieranno stasera, la gara ti amerà.`, `${km} km al ritmo giusto. Pazienza da pescatore, gambe da maratoneta.`]
+      : [`Medio a ${P}/km, preciso come un orologio svizzero (anche più del tuo Garmin).`]);
+    if (plannedKm && r.km < plannedKm * 0.85) { vote -= 1; lines.push(pick([`Però ${km} km su ${plannedKm} previsti: il resto l'hai lasciato in macchina?`, `Mancano ${(plannedKm - r.km).toFixed(1).replace('.', ',')} km all'appello. Li segno come "dispersi".`], sd >> 3)); }
+    else if (plannedKm && r.km > plannedKm * 1.2) lines.push(pick([`E ${km} km invece di ${plannedKm}: bonus non richiesto, ma lo incasso.`, `${km} km su ${plannedKm} previsti. Ti eri perso o ti piaceva il giro?`], sd >> 3));
+    if (hrHi && kind !== 'medio') { vote -= 0.5; lines.push(`Media ${r.hr} bpm in una corsa tranquilla: il cuore non era d'accordo sul "tranquilla".`); }
+  }
+  vote = clamp(Math.round(vote * 2) / 2, 4, 10);
+  const vt = String(vote).replace('.5', '½');
+  return {id: r.id, date: r.date, ts: Date.now(), vote: vt, sum: `${km} km · ${P}/km${r.hr ? ' · ' + r.hr + ' bpm' : ''}`, title: t || 'Corsa libera', text: lines.join(' ')};
+}
+function coachCheck() {
+  if (!Array.isArray(S.chat)) S.chat = [];
+  if (!S.judged) { S.judged = {}; const lim = addD(today(), -1); S.runs.forEach(r => { if (r.date < lim) S.judged[r.id] = 1; }); save(); }
+  const lim = addD(today(), -3), fresh = S.runs.filter(r => !S.judged[r.id] && r.date >= lim && r.km > 0).sort((a, b) => a.date.localeCompare(b.date));
+  S.runs.forEach(r => { if (!S.judged[r.id] && r.date < lim) S.judged[r.id] = 1; });
+  if (!fresh.length) return;
+  const msgs = fresh.map(judgeRun); fresh.forEach(r => S.judged[r.id] = 1);
+  S.chat.push(...msgs); S.chatUnread = (S.chatUnread || 0) + msgs.length; save();
+  const ic = $('.chatbtn'); if (ic) ic.innerHTML = CHAT_ICO + `<i class="badge">${S.chatUnread}</i>`;
+  coachPop(msgs[msgs.length - 1], msgs.length - 1);
+}
+function coachBubble(m) {
+  return `<div class="cvote"><b>${m.vote}</b><span>/10</span></div><div class="csum">${esc(m.title)}<br><span>${fmtD(m.date)} · ${esc(m.sum)}</span></div><p>${esc(m.text)}</p>`;
+}
+function coachPop(m, more) {
+  $$('.cpop').forEach(x => x.remove());
+  const el = document.createElement('div'); el.className = 'cpop';
+  el.innerHTML = `<div class="cbox" role="dialog" aria-label="Giudizio del coach"><div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">giudizio di fine corsa</div></div></div>${coachBubble(m)}
+    ${more ? `<div class="small muted">+${more} altr${more === 1 ? 'o giudizio' : 'i giudizi'} nella chat</div>` : ''}<button class="btn" data-cclose>Ok, incassato</button></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-cclose]')) {
+    const ic = $('.chatbtn'), bx = el.querySelector('.cbox');
+    if (ic && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const a = bx.getBoundingClientRect(), b = ic.getBoundingClientRect();
+      bx.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px,${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(.05)`; bx.style.opacity = '0'; el.classList.add('out');
+      setTimeout(() => { el.remove(); ic.classList.add('ping'); setTimeout(() => ic.classList.remove('ping'), 700); }, 450); }
+    else el.remove(); } });
+}
+function vChat() {
+  if (S.chatUnread) { S.chatUnread = 0; save(); }
+  const C = S.chat || [];
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><div class="chead big"><span class="cav">🧢</span><div><h2 style="margin:0">Il Coach</h2><div class="small muted">giudica ogni corsa, senza pietà</div></div></div>`;
+  if (!C.length) return h + `<div class="card"><p class="muted">Ancora niente da giudicare. Vai a correre: appena la corsa arriva dal Garmin, il coach ti dice cosa ne pensa.</p></div>`;
+  let lastD = '';
+  h += `<div class="chat">` + C.map(m => { const sep = m.date !== lastD ? `<div class="cday">${fmtLong(m.date)}</div>` : ''; lastD = m.date; return sep + `<div class="cmsg">${coachBubble(m)}</div>`; }).join('') + `</div>`;
+  return h;
+}
+
 /* ---------------- render ---------------- */
 const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['dieta', '🥗 Dieta'], ['altro', 'Impostazioni']];
 function render() {
@@ -1619,6 +1698,7 @@ function render() {
   $('#main').innerHTML = view.detail ? vDetail(view.detail) : (({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, dieta: vDieta})[view.tab] || vOggi)();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#main [data-count]').forEach(cnt => { const to = +cnt.dataset.count, ms = +cnt.dataset.ms, t0 = performance.now() + 450;
     const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); });
+  coachCheck();
   { const t = today(), pk = plannedKcal(t); if (pk && S.intake[t] !== pk) { S.intake[t] = pk; save(); } }
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());

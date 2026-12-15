@@ -318,3 +318,33 @@ table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 .wact.skip b,.wact.miss b{color:var(--muted);text-decoration:line-through}
 @media (prefers-reduced-motion:no-preference){.wseg{animation:wseg .7s ease-out both}}
 @keyframes wseg{from{opacity:0}}
+/* riquadro rosa più compatto */
+.board{padding:11px 14px;gap:0 12px;border-radius:14px}
+.board .big{font-size:54px}
+.board .lbl{font-size:16px}
+.board .sub{font-size:12.5px}
+.board .sub2{margin-top:7px;padding-top:6px;font-size:13.5px}
+.board .sub2 b{font-size:19px}
+/* coach */
+.chatbtn{position:relative}
+.chatbtn .badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:#ff4d5e;color:#fff;font:700 11px/18px var(--body,sans-serif);font-style:normal;padding:0 4px}
+.chatbtn.ping{animation:cping .6s ease-out}
+@keyframes cping{40%{transform:scale(1.3)}}
+.cpop{position:fixed;inset:0;z-index:60;background:rgb(0 0 0/.55);display:grid;place-items:center;padding:18px;animation:cfade .25s ease-out}
+.cpop.out{background:transparent;transition:background .4s}
+.cbox{width:min(420px,100%);background:var(--surface);border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;transition:transform .45s cubic-bezier(.5,0,.75,0),opacity .45s;animation:cin .35s cubic-bezier(.2,1.3,.4,1)}
+.cbox .btn{align-self:stretch}
+@keyframes cfade{from{background:transparent}}
+@keyframes cin{from{transform:translateY(30px) scale(.9);opacity:0}}
+.chead{display:flex;align-items:center;gap:10px}
+.chead.big{margin:6px 0 14px}
+.cav{width:40px;height:40px;border-radius:50%;background:var(--acc-soft);display:grid;place-items:center;font-size:22px;flex:none}
+.cvote{float:right;display:flex;align-items:baseline;gap:1px;color:var(--acc)}
+.cvote b{font:800 34px/1 var(--disp)}
+.cvote span{font:600 14px var(--disp);opacity:.8}
+.csum{font:600 17px var(--disp)}
+.csum span{font:400 13px var(--body,sans-serif);color:var(--muted)}
+.cbox p,.cmsg p{margin:8px 0 0;line-height:1.45;clear:both}
+.chat{display:flex;flex-direction:column;gap:10px;padding-bottom:10px}
+.cday{align-self:center;font-size:12px;color:var(--muted);background:var(--surface);border-radius:10px;padding:3px 10px;margin-top:6px}
+.cmsg{background:var(--surface);border:1px solid var(--line);border-radius:4px 16px 16px 16px;padding:12px 14px;max-width:92%}

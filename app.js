@@ -105,7 +105,7 @@ function defaults() {
         {m: 'Spuntino pomeriggio', n: 'Frutta di stagione', q: '200 g', p: 1, c: 24, f: 0.4},
         {m: 'Pre-corsa', n: ISO_DRINK, q: '40 g in 500 ml', p: 0, c: 36.8, f: 0, run: true},
         {m: 'Dopo la corsa', n: ISO_DRINK, q: '40 g in 500 ml', p: 0, c: 36.8, f: 0, run: true}],
-      shake: {on: false, n: 'Shaker proteico (whey) in acqua', q: '30 g', p: 24, c: 2, f: 1.5},
+      shake: {on: false, n: 'Shaker proteico (whey) in acqua', q: '30 g', p: 24, c: 2, f: 1.5}, shakePost: true,
       lunch: {pro: 'pollo', carb: 'pasta'}, dinner: {pro: 'merluzzo', carb: 'riso'}, veg: 200, oilMax: 20
     }
   };
@@ -1461,7 +1461,10 @@ function buildMeal(T, choice, nutsPrev = 0) {
 }
 function planDay(kind) {
   const r = S.tables.dieta.rows[DIETK.indexOf(kind)] || [], T = {p: numP(r[1]) || 0, c: numP(r[2]) || 0, f: numP(r[3]) || 0}, run = RUNKIND.includes(kind), P = S.pasti;
-  const fixed = P.fixed.filter(x => !x.run || run), sh = P.shake.on ? P.shake : null;
+  const post = run && P.shakePost !== false;
+  // nei giorni di corsa lo shaker dopo la corsa fa da spuntino del pomeriggio
+  const fixed = P.fixed.filter(x => (!x.run || run) && !(post && x.m === 'Spuntino pomeriggio')), sh = P.shake.on ? P.shake : null;
+  if (post) fixed.push({...P.shake, m: 'Dopo la corsa', post: true});
   const sum = (a, k) => a.reduce((x, y) => x + (+y[k] || 0), 0);
   const rest = {p: T.p - sum(fixed, 'p'), c: T.c - sum(fixed, 'c'), f: T.f - sum(fixed, 'f')};
   const half = {p: rest.p / 2, c: rest.c / 2, f: rest.f / 2};
@@ -1491,10 +1494,11 @@ function vPasti() {
     if (M.k) h += `<div class="two" style="margin-bottom:8px"><div><label>Proteina</label><select data-meal="${M.k}" data-g="pro">${opt('pro', P[M.k].pro)}</select></div><div><label>Carboidrato</label><select data-meal="${M.k}" data-g="carb">${opt('carb', P[M.k].carb)}</select></div></div>`;
     h += M.items.map(x => `<div class="food"><span>${esc(x.n)}</span><b>${esc(x.q || '')}</b></div>`).join('');
     if (M.m === 'Cena' && P.shake.on) h += `<p class="small muted" style="margin-top:6px">Cena più leggera: le proteine dello shaker pre-nanna sono tolte da qui.</p>`;
-    if (M.m === 'Pre-corsa' || M.m === 'Dopo la corsa') h += `<p class="small muted" style="margin-top:6px">Solo nei giorni di corsa.</p>`;
+    if (M.m === 'Pre-corsa' || M.m === 'Dopo la corsa') h += `<p class="small muted" style="margin-top:6px">Solo nei giorni di corsa.${M.m === 'Dopo la corsa' && M.items.some(x => x.post) ? ' Lo shaker prende il posto dello spuntino del pomeriggio.' : ''}</p>`;
     h += `</div>`;
   }
-  h += `<div class="row"><button class="btn ${P.shake.on ? 'ghost' : ''}" data-act="pshake">${P.shake.on ? 'Togli lo shaker pre-nanna' : '+ Shaker proteico pre-nanna'}</button></div>`;
+  h += `<div class="row"><button class="btn ${P.shake.on ? 'ghost' : ''}" data-act="pshake">${P.shake.on ? 'Togli lo shaker pre-nanna' : '+ Shaker proteico pre-nanna'}</button>
+    <button class="btn ${P.shakePost !== false ? 'ghost' : ''}" data-act="pshakepost">${P.shakePost !== false ? 'Togli lo shaker dopo la corsa' : '+ Shaker dopo la corsa'}</button></div>`;
   // modifica degli alimenti fissi
   if (view.edit !== 'pasti') h += `<div class="card"><h3>Alimenti fissi</h3><p class="small muted">Colazione, spuntini, bevande e shaker: nome, quantità e macro sono modificabili. Pranzo e cena si calcolano da soli.</p><div class="row"><button class="btn ghost sm" data-act="pedit">Modifica</button></div></div>`;
   else {
@@ -1502,7 +1506,7 @@ function vPasti() {
       <div class="pe4"><div><label>Quantità</label><input data-pi="${i}" data-pf="q" value="${esc(x.q)}"></div><div><label>Prot.</label><input inputmode="decimal" data-pi="${i}" data-pf="p" value="${x.p}"></div><div><label>Carbo</label><input inputmode="decimal" data-pi="${i}" data-pf="c" value="${x.c}"></div><div><label>Grassi</label><input inputmode="decimal" data-pi="${i}" data-pf="f" value="${x.f}"></div></div>
       ${i === 's' ? '' : `<div class="row" style="margin-top:4px"><label class="check" style="margin:0"><input type="checkbox" data-pi="${i}" data-pf="run" ${x.run ? 'checked' : ''}>Solo nei giorni di corsa</label><button class="btn danger sm" data-act="pdel" data-i="${i}">Elimina</button></div>`}</div>`;
     h += `<div class="card"><h3>Alimenti fissi</h3><p class="small muted">Macro in grammi per la quantità indicata.</p>${P.fixed.map(row).join('')}
-      <h3 style="margin-top:14px">Shaker pre-nanna</h3>${row(P.shake, 's')}
+      <h3 style="margin-top:14px">Shaker proteico</h3><p class="small muted">Lo stesso per dopo la corsa e pre-nanna.</p>${row(P.shake, 's')}
       <div class="two"><div><label>Verdure a pasto (g)</label><input id="pveg" inputmode="numeric" value="${P.veg}"></div><div><label>Olio massimo a pasto (g)</label><input id="poil" inputmode="numeric" value="${P.oilMax}"></div></div>
       <div class="row"><button class="btn ghost sm" data-act="padd">+ Alimento</button><button class="btn sm" data-act="psavep">Salva</button><button class="btn ghost sm" data-act="tcancel">Annulla</button></div></div>`;
   }
@@ -1669,6 +1673,7 @@ document.addEventListener('click', e => {
     case 'detail': if (b.dataset.k === 'pasti' && view.detail !== 'pasti') view.pkind = null; if (view.detail !== b.dataset.k) { view.detail = b.dataset.k; pushNav(); } rerender(); scrollTo(0, 0); break;
     case 'pkind': view.pkind = b.dataset.k; rerender(); break;
     case 'pshake': S.pasti.shake.on = !S.pasti.shake.on; save(); rerender(); break;
+    case 'pshakepost': S.pasti.shakePost = S.pasti.shakePost === false; save(); rerender(); break;
     case 'pedit': view.edit = 'pasti'; rerender(); break;
     case 'padd': readPasti(); S.pasti.fixed.push({m: 'Spuntino pomeriggio', n: 'Nuovo alimento', q: '', p: 0, c: 0, f: 0}); rerender(); break;
     case 'pdel': readPasti(); S.pasti.fixed.splice(+b.dataset.i, 1); rerender(); break;

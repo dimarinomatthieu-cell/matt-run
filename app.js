@@ -1075,20 +1075,26 @@ function etext(key) {
 const LATE = '09:00'; // turni che iniziano da quest'ora in poi: allenamento prima del turno
 const hm2m = s => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
 const m2hm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+const ME = 'Di Marino Matthieu'; // Matt Run usa solo i turni di questa persona
+const normN = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z]+/).filter(Boolean).sort().join(' ');
 function shifts() { // date → {s, e} per i giorni di lavoro, {free:true} per gli altri giorni letti
-  let last = null, cfg = null;
-  try { last = JSON.parse(localStorage.getItem('turni-last') || 'null'); cfg = JSON.parse(localStorage.getItem('turni-cfg') || 'null'); } catch (e) {}
-  if (!last || !Array.isArray(last.days)) return null;
+  let people = null, last = null, cfg = null;
+  try { people = JSON.parse(localStorage.getItem('turni-persone') || 'null'); last = JSON.parse(localStorage.getItem('turni-last') || 'null'); cfg = JSON.parse(localStorage.getItem('turni-cfg') || 'null'); } catch (e) {}
+  let days = null;
+  const who = people && Object.keys(people).find(n => normN(n) === normN(ME));
+  if (who) days = people[who];
+  else if (last && normN(last.who) === normN(ME) && Array.isArray(last.days)) { days = {}; for (const d of last.days) days[d.date] = d.code; }
+  if (!days || !Object.keys(days).length) return null;
   const norm = x => String(x || '').trim().toLowerCase().replace(/\s+/g, '_');
   const codes = (cfg && cfg.codes) || [], look = k => codes.find(c => norm(c.k) === norm(k));
   const map = {};
-  for (const d of last.days) {
-    const parts = String(d.code || '').split('+').map(norm).filter(Boolean);
-    const w = [String(d.code)].concat(parts).map(look).find(c => c && c.t === 'work' && c.s && c.e);
-    map[d.date] = w ? {s: w.s, e: w.e, code: d.code} : {free: true};
+  for (const [date, code] of Object.entries(days)) {
+    const parts = String(code || '').split('+').map(norm).filter(Boolean);
+    const w = [String(code)].concat(parts).map(look).find(c => c && c.t === 'work' && c.s && c.e);
+    map[date] = w ? {s: w.s, e: w.e, code} : {free: true};
   }
-  const ds = last.days.map(d => d.date).sort();
-  return {who: last.who || '', from: ds[0], to: ds[ds.length - 1], map};
+  const ds = Object.keys(days).sort();
+  return {who: ME, from: ds[0], to: ds[ds.length - 1], map};
 }
 function sessMin(t, forza) { // durata stimata della seduta, in minuti
   t = t || ''; let km = 0;
@@ -1143,10 +1149,10 @@ function vCal() {
   const {T, out} = calPlan(), c = S.cal || {after: 45, before: 45};
   const timed = out.filter(e => !e.allDay).length;
   let h = `<h2>Allenamenti nel calendario</h2>
-    <p class="small muted">Gli allenamenti della scheda vanno nel calendario del telefono, sistemati attorno ai turni di lavoro letti con «I miei turni».</p>`;
+    <p class="small muted">Gli allenamenti della scheda vanno nel calendario del telefono, sistemati attorno ai turni di ${esc(ME)} letti con «I miei turni». I turni dei colleghi non contano.</p>`;
   h += T ? `<div class="card status green"><h3>Turni letti</h3><p class="small"><b>${esc(T.who)}</b>, dal ${fmtD(T.from)} al ${fmtD(T.to)}.</p>
       <p class="small muted">Quando arriva il piano del mese nuovo, leggilo in «I miei turni» e poi torna qui a scaricare di nuovo.</p></div>`
-    : `<div class="card status amber"><h3>Nessun turno letto</h3><p class="small">Apri <a href="../turni/">I miei turni</a> in questo browser e leggi il PDF del piano. Intanto gli allenamenti vanno come eventi di tutto il giorno.</p></div>`;
+    : `<div class="card status amber"><h3>Nessun turno letto</h3><p class="small">Apri <a href="../turni/">I miei turni</a> in questo browser e leggi la riga di ${esc(ME)} nel PDF del piano. Intanto gli allenamenti vanno come eventi di tutto il giorno.</p></div>`;
   h += `<div class="card"><h3>Regole</h3>
     <p class="small"><b>Turno di mattina</b> (inizio prima delle ${LATE}): l'allenamento inizia dopo il lavoro.<br><b>Turno tardi</b> (dalle ${LATE} in poi): l'allenamento finisce prima del turno, con il tempo per la doccia.<br><b>Giorno libero</b> o senza turno letto: evento di tutto il giorno, lo fai quando vuoi.</p>
     <label for="cala">Minuti tra la fine del turno e l'inizio dell'allenamento</label><input id="cala" type="number" inputmode="numeric" min="0" max="240" value="${esc(c.after)}">

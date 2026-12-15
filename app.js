@@ -465,14 +465,12 @@ const isRaceRun = r => { const L = locate(r.date), t = !L.before && !L.after ? S
 // tutte le informazioni disponibili fino a una data
 function raceModel(date = today()) {
   const parts = [];
-  // 1) VO2 Max del Garmin (ultimo valore negli ultimi 30 giorni)
-  const vd = Object.keys(S.well).filter(d => d <= date && diff(date, d) <= 30 && S.well[d].vo2).sort().pop();
-  if (vd) parts.push({k: 'vo2', label: `VO2 Max Garmin ${Math.round(S.well[vd].vo2)}`, v: S.well[vd].vo2, w: 0.4});
+  // il VO2 Max del Garmin NON entra nella previsione: è il tetto fisiologico e nella formula di Daniels sopravvaluta i tempi di gara
   // 2) soglia del Garmin (ultimo valore negli ultimi 45 giorni)
   const H = S.thrHist || {}, td = Object.keys(H).filter(d => d <= date && diff(date, d) <= 45 && H[d].pace > 150 && H[d].pace < 480).sort().pop();
   let lthr = td ? H[td].hr : null;
-  if (td) parts.push({k: 'thr', label: `Soglia Garmin ${fp(H[td].pace)}/km`, v: vdotThr(H[td].pace), w: 0.4});
-  else if (date === today() && S.thr && S.thr.pace > 150) { lthr = S.thr.hr; parts.push({k: 'thr', label: `Soglia Garmin ${fp(S.thr.pace)}/km`, v: vdotThr(S.thr.pace), w: 0.4}); }
+  if (td) parts.push({k: 'thr', label: `Soglia Garmin ${fp(H[td].pace)}/km`, v: vdotThr(H[td].pace), w: 0.75});
+  else if (date === today() && S.thr && S.thr.pace > 150) { lthr = S.thr.hr; parts.push({k: 'thr', label: `Soglia Garmin ${fp(S.thr.pace)}/km`, v: vdotThr(S.thr.pace), w: 0.75}); }
   // 3) prestazioni vere: gare, test e sforzi continui duri (mai le ripetute) delle ultime 6 settimane
   let best = null;
   for (const r of S.runs) {
@@ -482,7 +480,7 @@ function raceModel(date = today()) {
     const v = vdot(r.km, r.sec) * (race ? 1 : 0.985); // uno sforzo duro in allenamento non è una gara: piccolo margine
     if (!best || v > best.v) best = {v, r, race};
   }
-  if (best) parts.push({k: 'perf', label: `${best.race ? 'Gara/test' : 'Sforzo continuo'} del ${fmtD(best.r.date)}: ${best.r.km.toFixed(1)} km in ${dur(best.r.sec)}`, v: best.v, w: best.race && diff(date, best.r.date) <= 28 ? 0.6 : 0.25});
+  if (best) parts.push({k: 'perf', label: `${best.race ? 'Gara/test' : 'Sforzo continuo'} del ${fmtD(best.r.date)}: ${best.r.km.toFixed(1)} km in ${dur(best.r.sec)}`, v: best.v, w: best.race && diff(date, best.r.date) <= 28 ? 1.1 : 0.25});
   // nessun dato Garmin: ricadi sulle corse migliori (escluse le ripetute), poi sulla gara del profilo
   if (!parts.length) {
     let b2 = null;
@@ -507,7 +505,7 @@ function predT(km, date = today(), M = raceModel(date)) { return M ? timeFor(M.v
 // prestazione di riferimento attuale
 function fitness() {
   const M = raceModel(); if (!M) return null;
-  return {M, t10: predT(10, today(), M), pred: km => predT(km, today(), M), src: M.parts.length > 1 ? 'stima combinata Garmin' : M.parts[0].label};
+  return {M, t10: predT(10, today(), M), pred: km => predT(km, today(), M), src: M.parts.length > 1 ? 'soglia Garmin + gare e sforzi' : M.parts[0].label};
 }
 function vo2Now() {
   const ds = Object.keys(S.well).filter(d => S.well[d].vo2).sort();
@@ -767,7 +765,7 @@ function vDetail(k) {
         <p class="small">${change(vs[0], vs[vs.length - 1], v => v.toFixed(0), true)} · min ${Math.min(...vs)} · max ${Math.max(...vs)}</p></div>`; }
     const C = curve(10, 91);
     if (C && C.vd.some(x => x)) h += `<div class="card"><h3>${has ? 'Indice di forma combinato' : 'Ultimi 3 mesi (stima)'} ${has ? '' : pctTag(pctMonth(C.weeks, C.vd, false))}</h3>${svgChart({dates: C.weeks, h: 150, label: 'VO2 stimato', fmt: v => v.toFixed(0), series: [{v: C.vd, color: '#7aa2ff', w: 2.2, area: true, join: true, dots: true}]})}
-      <p class="small muted">Indice di forma combinato (VO2 Max e soglia del Garmin, gare e sforzi continui), calcolato con il modello di Daniels.</p></div>`;
+      <p class="small muted">Indice di forma dalle corse (soglia del Garmin, gare e sforzi continui), calcolato con il modello di Daniels.</p></div>`;
     h += `<div class="card small"><p><b>Cos'è.</b> Il massimo ossigeno che il corpo riesce a usare: più è alto, più veloce puoi andare a parità di sforzo. Sale con le ripetute e i lunghi, scende con le pause lunghe.</p></div>`;
     return h;
   }
@@ -803,7 +801,7 @@ function vDetail(k) {
   if (F) { h += `<div class="card"><h3>Tutte le distanze</h3><div class="preds">${opts.map(([k, l]) => `<div><span class="small muted">${l}</span><b>${dur(F.pred(k))}</b><span class="small muted">${fp(F.pred(k) / k)}/km</span></div>`).join('')}</div></div>`;
     h += `<div class="card"><h3>Come è calcolata</h3>${F.M.parts.map(p => `<div class="run"><div><b>${esc(p.label)}</b><div class="small muted">da sola: 10 km in ${dur(timeFor(p.v, 10))}</div></div><div class="p">${Math.round(p.share * 100)}%</div></div>`).join('')}
       <p class="small" style="margin-top:8px">Indice di forma combinato: <b>${F.M.vdot.toFixed(1)}</b> · ${F.M.km4.toFixed(0)} km a settimana nell'ultimo mese${endur(21.1, F.M.km4) > 1 ? ` (mezza e maratona rallentate del ${((endur(42.2, F.M.km4) - 1) * 100).toFixed(0)}% al massimo per il volume)` : ''}</p>
-      <p class="small muted">Si aggiorna da sola a ogni sincronizzazione. Usa il modello di Daniels, lo stesso principio della previsione del Garmin: VO2 Max e soglia del Garmin, più le tue gare, test e sforzi continui duri (le ripetute non contano). Una gara o un test recente pesa di più di tutto.</p></div>`; }
+      <p class="small muted">Si aggiorna da sola a ogni sincronizzazione. Usa il modello di Daniels partendo da quello che misuri correndo: il passo di soglia del Garmin, più le tue gare, test e sforzi continui duri (le ripetute non contano). Una gara o un test recente pesa più di tutto. Il VO2 Max non entra nel calcolo: è il tuo tetto fisiologico e farebbe sembrare i tempi più veloci del reale.</p></div>`; }
   return h;
 }
 

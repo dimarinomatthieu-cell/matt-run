@@ -354,3 +354,5 @@ table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 4px}
 .ctrend{border-color:color-mix(in srgb,var(--acc) 45%,transparent);background:linear-gradient(135deg,#24101b,var(--surface));animation:cin .45s cubic-bezier(.2,1.3,.4,1) both;animation-delay:.15s}
 .ctrend p{margin:10px 0 0;line-height:1.45}
+.dtop{display:flex;align-items:center;justify-content:space-between}
+.dtop .chatbtn{margin-left:auto}

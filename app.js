@@ -797,12 +797,13 @@ function vDetail(k) {
   if (k === 'kcal') return vKcal();
   if (k === 'pasti') return vPasti();
   if (k === 'chat') return vChat();
+  if (k.startsWith('tchat:')) return vTChat(k.slice(6));
   const D = lastDays(91);
   if (k === 'vo2') {
     const g = D.map(d => wv(d, 'vo2')), has = g.some(x => x);
     const V = vo2Now();
     let h = dHead('🫀 VO2 Max', V ? V.v : '–', 'ml/kg/min', V ? (V.garmin ? 'Ultimo valore Garmin, ' + fmtLong(V.date) : 'Stimato dalle tue corse migliori (Garmin non l\'ha ancora mandato)') : '');
-    h += trendCard('vo2');
+    h = tchatTop('vo2') + h.replace('<button class="back" data-act="dback">‹ Indietro</button>', '');
     if (has) { const vs = g.filter(x => x);
       h += `<div class="card"><h3>Ultimi 3 mesi ${pctTag(pctMonth(D, g, false))}</h3>${svgChart({dates: D, h: 170, label: 'VO2 Max 3 mesi', lastLabel: true, fmt: v => Math.round(v), series: [{v: g, color: 'var(--acc)', w: 2.6, area: true, join: true, dots: true, r: 1.8}]})}
         <p class="small">${change(vs[0], vs[vs.length - 1], v => v.toFixed(0), true)} · min ${Math.min(...vs)} · max ${Math.max(...vs)}</p></div>`; }
@@ -818,7 +819,7 @@ function vDetail(k) {
     const F = fitness();
     const big = T && T.pace ? fp(T.pace) : (S.profile.threshold.match(/(\d+:\d{2})/) || [])[1] || (F ? fp(F.t10 / 10 * 1.06) : '–');
     let h = dHead('⚡ Soglia anaerobica', big, '/km', T ? (T.hr ? T.hr + ' bpm · ' : '') + 'Garmin, ' + fmtLong(T.date) : 'Dal profilo: ' + esc(S.profile.threshold));
-    h += trendCard('thr');
+    h = tchatTop('thr') + h.replace('<button class="back" data-act="dback">‹ Indietro</button>', '');
     if (ds.length && (pv.some(x => x) || hv.some(x => x))) { const vp = pv.filter(x => x), vh = hv.filter(x => x), pm = pctMonth(D, pv, true);
       h += `<div class="card"><h3>Passo e battiti di soglia, 3 mesi</h3>
         ${svgDual({dates: D, label: 'Soglia: passo e battiti', a: {v: pv, color: 'var(--acc)', inv: true, area: true, fmt: v => fp(v)}, b: {v: hv, color: '#ff8a4c', fmt: v => Math.round(v)}})}
@@ -834,7 +835,7 @@ function vDetail(k) {
   // previsione gara
   const opts = [[5, '5 km'], [10, '10 km'], [21.0975, 'Mezza'], [42.195, 'Maratona']], km = view.rdist || 10, F = fitness();
   let h = dHead('🏁 Previsione gara', F ? dur(F.pred(km)) : '–', distName(km), F ? fp(F.pred(km) / km) + '/km · ' + esc(F.src) : 'Servono dati dal Garmin o corse per la previsione');
-  h += trendCard('race');
+  h = tchatTop('race') + h.replace('<button class="back" data-act="dback">‹ Indietro</button>', '');
   h += `<div class="seg">${opts.map(([k, l]) => `<button data-act="rdist" data-k="${k}" ${Math.abs(k - km) < 0.01 ? 'aria-pressed="true"' : ''}>${l}</button>`).join('')}</div>`;
   const C = curve(km, 91), goal = Math.abs(S.goal.dist - km) < 0.05 ? S.goal.sec : riegel(S.goal.sec, S.goal.dist, km);
   if (C && C.v.some(x => x)) { const vs = C.v.filter(x => x);
@@ -1621,12 +1622,6 @@ const hashS = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charC
 const pick = (a, seed) => a[seed % a.length];
 function ritmoRange(re) { const r = S.tables.ritmi.rows.find(x => re.test(x[0])); if (!r) return null;
   const m = String(r[1]).match(/(\d:\d{2})(?:\s*-\s*(\d:\d{2}))?/); if (!m) return null; const a = timeP(m[1]), b = m[2] ? timeP(m[2]) : a + 10; return [Math.min(a, b), Math.max(a, b)]; }
-// chiusura in dialetto, scelta in base al voto
-const DIAL = {
-  good: ['Daje, che stamo a fa\' \'na bella figura! (Roma)', 'Jamme bell\', guagliò, accussì se fa! (Napoli)', 'Bea, ciò! Te si un campion. (Venezia)', 'Belin, che bestia! (Genova)', 'Mizzica, talìa chi fici! (Sicilia)', 'Eja, balente! (Sardegna)', 'Boia dé, che bimbo! (Livorno)', 'Socmel, che roba! (Bologna)', 'Uè cumpà, sì nu fenomeno! (Puglia)', 'Altro che bogia nen, oggi t\'as bogià, neh! (Torino)', 'Taac, bravo fiöl! (Milano)', 'Ammazza oh, so\' soddisfazioni! (Roma)', 'Mo\' sì che ci siamo, ué! (Bari)', 'Te sì propri \'n drago! (Bergamo)'],
-  mid: ['Mah. Se po\' fa\' de mejo. (Roma)', 'Ciò, semo lì, ma no del tuto. (Venezia)', 'Nun è malamente, ma manco buono, eh. (Napoli)', 'Boh, sarà. Icché ti devo di\'. (Firenze)', 'A l\'é nen tant bel, neh. (Torino)', 'Belin, si poteva fare meglio. (Genova)', 'Mizzica… vabbè. (Sicilia)', 'Socmel, mica male… mica bene però. (Bologna)', 'Cumpà, accussì accussì. (Puglia)', 'Uè, insomma, l\'è minga el massim. (Milano)', 'Ajò, potevi impegnarti di più. (Sardegna)', 'E va bè, \'nnamo avanti. (Roma)'],
-  bad: ['Ma va\' a ciapà i ratt! (Milano)', 'Mannaggia \'a marina! (Napoli)', 'Ma che stai a fa\'? Ma vattene, va\'! (Roma)', 'Ostrega, che disastro! (Venezia)', 'Bischero! (Firenze)', 'Minchia, chi schifìu! (Sicilia)', 'Belin, che figura. (Genova)', 'Ma va\' là, patacca! (Romagna)', 'Ma tu sei di coccio, eh? (Toscana)', 'Socmel, che pataca! (Bologna)', 'Ma statte zitto e domani riesci. (Napoli)', 'Ma va\' a remengo! (Veneto)']
-};
 function judgeRun(r) {
   const L = locate(r.date), d = !L.before && !L.after ? dayInfo(L.w, L.i) : null, t = d ? d.t : '', sd = hashS(r.id), nm = esc(S.profile.name || 'Matt');
   const p = r.sec / r.km, P = fp(p), km = r.km.toFixed(1).replace('.', ','), pk = (t.match(/(\d+(?:[.,]\d+)?) km/) || [])[1];
@@ -1634,46 +1629,45 @@ function judgeRun(r) {
   let vote = 8, lines = [];
   const say = (v, arr) => { vote = v; lines.push(pick(arr, sd)); };
   const add = (arr, k = 3) => lines.push(pick(arr, sd >> k));
-  if (!d) say(7, [`Ostrega, ${km} km fuori scheda a ${P}/km. Nessuno te li aveva chiesti, ma va bene, fai pure di testa tua. Come sempre.`, `Corsetta libera, ${km} km a ${P}/km. La scheda non ne sa niente. Facciamo finta di niente pure noi, come al pranzo di Natale.`, `Eja, ${km} km a ${P}/km così, per sport. La scheda ringrazia per la considerazione.`]);
-  else if (d.rest) say(5, [`Oggi era RIPOSO, ${nm}. Riposo. E tu esci a fare ${km} km a ${P}/km? Mannaggia a te. Le gambe hanno chiamato il sindacato.`, `${km} km 'o juorno 'e riposo. Bravo eh, bravissimo. Po' quanno si' cotto nun venì a chiagnere addu me, guagliò.`, `Belin, ${km} km nel giorno di riposo. Il recupero ti saluta con la manina dalla finestra.`, `O bimbo, icché tu fai? Oggi era riposo e te tu corri ${km} km. Bah.`]);
-  else if (d.race || /GARA/.test(t) || r.race) say(10, [`GARA! ${km} km a ${P}/km. Comunque sia andata, oggi sei un eroe: gambe di legno, cuore di leone. Daje!`, `Giorno di gara, ${P}/km di media. Adesso puoi mangiare come a un matrimonio in Puglia, il coach si gira dall'altra parte.`, `Gara fatta, ${P}/km. Uè, campione! Stasera offri tu, è la tradizione (l'ho inventata adesso).`]);
-  else if (/TEST/.test(t)) say(9, [`Test fatto: ${km} km a ${P}/km. I numeri non dicono bugie. Tu invece quando dici "andavo piano" un pochino sì.`, `Test archiviato a ${P}/km. Talìa chi roba! Il Garmin piglia appunti e iu mi manciu i pop-corn.`]);
+  if (!d) say(7, [`${km} km fuori scheda a ${P}/km. Nessuno te li aveva chiesti, ma va bene, fai pure di testa tua. Come sempre.`, `Corsetta libera, ${km} km a ${P}/km. La scheda non ne sa niente. Facciamo finta di niente anche noi.`]);
+  else if (d.rest) say(5, [`Oggi era RIPOSO, ${nm}. Riposo. E tu esci a fare ${km} km a ${P}/km? Le gambe hanno chiamato il sindacato.`, `${km} km nel giorno di riposo. Bravo eh, bravissimo. Poi quando sei cotto non venire a piangere da me.`, `${km} km nel giorno di riposo. Il recupero ti saluta con la manina dalla finestra.`]);
+  else if (d.race || /GARA/.test(t) || r.race) say(10, [`GARA! ${km} km a ${P}/km. Comunque sia andata, oggi sei un eroe: gambe di legno, ma eroe.`, `Giorno di gara, ${P}/km di media. Adesso puoi mangiare quello che vuoi, il coach si gira dall'altra parte.`]);
+  else if (/TEST/.test(t)) say(9, [`Test fatto: ${km} km a ${P}/km. I numeri non dicono bugie. Tu invece quando dici "andavo piano" un pochino sì.`, `Test archiviato a ${P}/km. Il Garmin prende appunti, io mangio i pop-corn.`]);
   else if (d.q) {
     const ld = r.load || 0;
-    if (ld && ld < 25) say(3, [`Seduta de qualità co' 'n carico de ${ld}. Qualità de che, aho? Der divano?`, `Carico ${ld}. Le ripetute le hai fatte o te le sei solo sognate? Minchia, che fatica… a guardarti.`, `Carico ${ld}. Bogia nen, eh? Non muoverti troppo che sudi.`]);
-    else if (ld && ld < 40) say(5, [`Ripetute leggerine leggerine, carico ${ld}. Non ti sei fatto male, vero? Meno male, ero preoccupatissimo. Proprio.`, `Carico ${ld}. Diciamo che hai fatto il riscaldamento con tanta, tanta ambizione.`, `Carico ${ld}. Ciò, ripetute in ciabatte? Comode almeno?`]);
-    else say(8, [`Qualità fatta: ${km} km a ${P}/km di media, ripetute comprese. I polmoni chiedono le ferie, il sotto 40 ringrazia. Daje!`, `Seduta tosta archiviata. Media ${P}/km, che con le ripetute non vuol dire niente, ma fa scena. Taac.`, `Ripetute: fatte. Dignità: forse. Progressi: sicuro. Va bbuen\' accussì, cumpà.`, `Ripetute chiuse. Uè, hai sputato un polmone ma l'altro funziona ancora. Avanti.`]);
-    if (hrHi) add([`Media di ${r.hr} battiti: il tuo cuore ha fatto più straordinari di te in ufficio.`, `${r.hr} battiti di media. Il cuore ti ha mandato un vocale di sette minuti, l'hai ascoltato?`, `${r.hr} battiti. Mamma mia, il cuore batteva come una tarantella.`]);
+    if (ld && ld < 25) say(3, [`Seduta di qualità con un carico di ${ld}. Qualità di cosa? Del divano?`, `Carico ${ld}. Le ripetute le hai fatte o te le sei solo sognate?`]);
+    else if (ld && ld < 40) say(5, [`Ripetute leggerine leggerine, carico ${ld}. Non ti sei fatto male, vero? Meno male, ero preoccupatissimo. Proprio.`, `Carico ${ld}. Diciamo che hai fatto il riscaldamento con tanta, tanta ambizione.`]);
+    else say(8, [`Qualità fatta: ${km} km a ${P}/km di media, ripetute comprese. I polmoni chiedono le ferie, il sotto 40 ringrazia.`, `Seduta tosta archiviata. Media ${P}/km, che con le ripetute non vuol dire niente, ma fa scena.`, `Ripetute: fatte. Dignità: forse. Progressi: sicuro.`]);
+    if (hrHi) add([`Media di ${r.hr} battiti: il tuo cuore ha fatto più straordinari di te in ufficio.`, `${r.hr} battiti di media. Il cuore ti ha mandato un vocale di sette minuti, l'hai ascoltato?`]);
   } else {
     const kind = /^Lungo/i.test(t) ? 'lungo' : /^Medio/i.test(t) ? 'medio' : 'facile';
     const rg = kind === 'lungo' ? ritmoRange(/lungo/i) : kind === 'medio' ? ritmoRange(/medio/i) : ritmoRange(/facile/i);
     if (rg && /allunghi/i.test(t)) rg[0] -= 12; // gli allunghi alzano la media
     const fast = rg ? rg[0] - p : 0, slow = rg ? p - rg[1] : 0;
-    if (rg && fast > 12) say(kind === 'medio' ? 7 : fast > 35 ? 4 : 6, kind === 'facile' ? [`"Facile", dicevi. ${P}/km. Facile per chi, per Kipchoge?`, `Corsa facile a ${P}/km. O bimbo, l'unica hosa facile qui l'è capi' che tu sei andato troppo forte. Complimenti, eh.`, `${P}/km nel giorno facile. Ciò, ga corso el to ego: doman le gambe te presenta el conto. Coi interessi.`, `Aho, ma stavi scappando da qualcuno? ${P}/km era la corsa FACILE.`, `Uè guagliò, ${P}/km nella corsa facile. Chi va piano va sano e va lontano: tu invece?`]
-      : kind === 'lungo' ? [`Lungo a ${P}/km: lungo sì, lento no. Si chiama lungo LENTO per un motivo, ${nm}.`, `Uè, l'hai trasformà el lungo in un medio. Ambizius. Incoscient. Ma ambizius. Taac.`, `Lungo a ${P}/km. Chi troppo vuole nulla stringe, diceva la nonna. Aveva ragione lei.`]
-      : [`Medio a ${P}/km, più veloce del previsto. Tutto a posto a casa?`, `Medio a ${P}/km. Ostrega, avevi un treno da prendere?`]);
-    else if (rg && slow > 25) say(slow > 70 ? 3 : 6, slow > 70 ? [`${P}/km. Questa non è una corsa, è una processione. Mancava solo il santo in spalla.`, `A ${P}/km ti hanno superato pure le lumache col bastone. Ma l'importante è partecipare, no? No.`, `${P}/km. Pare 'a passiggiata 'e Natale, con la nonna sottobraccio.`] : [`${P}/km. Più che 'na corsa, 'na passeggiata cor cane. Senza cane, aho.`, `Ritmo ${P}/km. Belin, rilassato, zen, praticamente fermo. Ma l'importante è uscire, no? Giusto. Giustissimo.`, `${P}/km. Ti stavi godendo il panorama, eh? Bello? Contento tu…`, `${P}/km. Piano piano si va lontano, ma qui non si è andati da nessuna parte.`]);
-    else say(9, kind === 'facile' ? [`Facile davero, a ${P}/km. Disciplina da frate certosino. Me so' quasi commosso. Quasi.`, `${km} km a ${P}/km, preciso come da scheda. Ma chi sei? Cosa hai fatto a ${nm}?`, `Corsa facile fatta facile. Rara comme nu parcheggio libbero a Napule 'o sabato sera.`, `Facile a ${P}/km. Uè, finalmente hai letto la scheda. Ci voleva tanto?`]
-      : kind === 'lungo' ? [`Lungo da manuale: ${km} km a ${P}/km. Stasera le gambe ti odiano, ma la gara ti vorrà bene.`, `${km} km ar ritmo giusto. Pazienza da pescatore ar Tevere, gambe da maratoneta.`, `Lungo fatto come Dio comanda. Eja, così si fa.`]
-      : [`Medio a ${P}/km, precis cume n'arloeuj svizzer. Più precis del to Garmin, neh.`]);
+    if (rg && fast > 12) say(kind === 'medio' ? 7 : fast > 35 ? 4 : 6, kind === 'facile' ? [`"Facile", dicevi. ${P}/km. Facile per chi, per Kipchoge?`, `Corsa facile a ${P}/km. L'unica cosa facile qui è capire che sei andato troppo forte. Complimenti, eh.`, `${P}/km nel giorno facile. Ha corso il tuo ego, domani le gambe ti presentano il conto. Con gli interessi.`, `Ma stavi scappando da qualcuno? ${P}/km era la corsa FACILE.`]
+      : kind === 'lungo' ? [`Lungo a ${P}/km: lungo sì, lento no. Si chiama lungo LENTO per un motivo, ${nm}.`, `Hai trasformato il lungo in un medio. Ambizioso. Incosciente. Ma ambizioso.`]
+      : [`Medio a ${P}/km, più veloce del previsto. Tutto a posto a casa?`]);
+    else if (rg && slow > 25) say(slow > 70 ? 3 : 6, slow > 70 ? [`${P}/km. Questa non è una corsa, è una processione. Mancava solo il santo.`, `A ${P}/km ti hanno superato pure le lumache. Ma l'importante è partecipare, no? No.`] : [`${P}/km. Più che una corsa, una passeggiata col cane. Senza cane.`, `Ritmo ${P}/km. Rilassato, zen, praticamente fermo. Ma l'importante è uscire, giusto? Giusto. Giustissimo.`, `${P}/km. Ti stavi godendo il panorama, eh? Bello? Contento tu…`]);
+    else say(9, kind === 'facile' ? [`Facile davvero, a ${P}/km. Disciplina da monaco tibetano. Quasi mi commuovo. Quasi.`, `${km} km a ${P}/km, preciso come da scheda. Ma chi sei? Cosa hai fatto a ${nm}?`, `Corsa facile fatta facile. Raro come un parcheggio libero in centro il sabato sera.`]
+      : kind === 'lungo' ? [`Lungo da manuale: ${km} km a ${P}/km. Stasera le gambe ti odiano, ma la gara ti vorrà bene.`, `${km} km al ritmo giusto. Pazienza da pescatore, gambe da maratoneta.`]
+      : [`Medio a ${P}/km, preciso come un orologio svizzero. Più preciso del tuo Garmin.`]);
     if (plannedKm) {
       const f = r.km / plannedKm;
-      if (f < 0.35) { vote = Math.min(vote, slow > 25 ? 1 : 2); add([`E poi ${km} km su ${plannedKm}. Ma è uno scherzo? Questa fa proprio schifo, ${nm}. Domani si rifà e zitto.`, `${km} km su ${plannedKm} previsti. Sei uscito solo per buttare la spazzatura, vero?`]); }
-      else if (f < 0.6) { vote -= 3; add([`E comunque ${km} km su ${plannedKm}. E 'o rieste addò l'he lassato, 'o bar?`, `Mancano ${(plannedKm - r.km).toFixed(1).replace('.', ',')} km all'appello. Li segno come "dispersi", tanto non li ritrovi più.`]); }
-      else if (f < 0.85) { vote -= 1; add([`Però ${km} km su ${plannedKm} previsti. Ostrega, el resto el ga lassà in machina?`, `Mancano ${(plannedKm - r.km).toFixed(1).replace('.', ',')} km. Ma figurati, non fa niente. Non fa niente. (Fa.)`, `${km} km su ${plannedKm}. Belin, il resto chi lo corre, tuo cugino?`]); }
-      else if (f > 1.2) add([`E ${km} km 'nvece de ${plannedKm}: bonus nun richiesto, ma me lo pijo.`, `${km} km su ${plannedKm}. Ti eri perso o ti piaceva il giro?`]);
-      else if (vote >= 9 && f >= 0.95 && f <= 1.1 && !hrHi) { vote = 10; add([`Dieci. Nun ce posso fa' gnente, oggi è dieci. Nun te ce abituà.`, `Pe' 'na vorta gnente da dì. Me rode, ma è dieci.`, `Dieci, mannaggia. Mi costa dirlo, ma è dieci.`]); }
+      if (f < 0.35) { vote = Math.min(vote, slow > 25 ? 1 : 2); add([`E poi ${km} km su ${plannedKm}. Ma è uno scherzo? Questa fa proprio schifo, ${nm}. Domani si rifà, e zitto.`, `${km} km su ${plannedKm} previsti. Sei uscito solo per buttare la spazzatura, vero?`]); }
+      else if (f < 0.6) { vote -= 3; add([`E comunque ${km} km su ${plannedKm}. Il resto dove l'hai lasciato, al bar?`, `Mancano ${(plannedKm - r.km).toFixed(1).replace('.', ',')} km all'appello. Li segno come "dispersi", tanto non li ritrovi più.`]); }
+      else if (f < 0.85) { vote -= 1; add([`Però ${km} km su ${plannedKm} previsti. Il resto l'hai lasciato in macchina?`, `Mancano ${(plannedKm - r.km).toFixed(1).replace('.', ',')} km. Ma figurati, non fa niente. Non fa niente. (Fa.)`]); }
+      else if (f > 1.2) add([`E ${km} km invece di ${plannedKm}: bonus non richiesto, ma me lo prendo.`, `${km} km su ${plannedKm}. Ti eri perso o ti piaceva il giro?`]);
+      else if (vote >= 9 && f >= 0.95 && f <= 1.1 && !hrHi) { vote = 10; add([`Dieci. Non ci posso fare niente, oggi è dieci. Non ti ci abituare.`, `Per una volta niente da dire. Mi rode, ma è dieci.`]); }
     }
     if (hrHi && kind !== 'medio') { vote -= 1; add([`E ${r.hr} battiti di media in una corsa tranquilla: il tuo cuore non era d'accordo sul "tranquilla".`, `${r.hr} battiti. "Tranquilla", dicevi. Il tuo cuore ha un'altra versione dei fatti.`], 5); }
   }
   vote = clamp(Math.round(vote), 1, 10);
-  lines.push(pick(DIAL[vote >= 8 ? 'good' : vote >= 5 ? 'mid' : 'bad'], sd >> 7));
-  return {id: r.id, date: r.date, ts: Date.now(), rv: 5, vote: String(vote), sum: `${km} km · ${P}/km${r.hr ? ' · ' + r.hr + ' bpm' : ''}`, title: t || 'Corsa libera', text: lines.join(' ')};
+  return {id: r.id, date: r.date, ts: Date.now(), rv: 6, vote: String(vote), sum: `${km} km · ${P}/km${r.hr ? ' · ' + r.hr + ' bpm' : ''}`, title: t || 'Corsa libera', text: lines.join(' ')};
 }
 function coachCheck() {
   if (!Array.isArray(S.chat)) S.chat = [];
   // i giudizi vecchi vengono riscritti con il coach attuale
-  if (S.chat.some(m => m.rv !== 5)) { S.chat = S.chat.map(m => { if (m.rv === 5) return m; const x = S.runs.find(y => y.id === m.id); return x ? {...judgeRun(x), ts: m.ts} : m; }); save(); }
+  if (S.chat.some(m => m.rv !== 6)) { S.chat = S.chat.map(m => { if (m.rv === 6) return m; const x = S.runs.find(y => y.id === m.id); return x ? {...judgeRun(x), ts: m.ts} : m; }); save(); }
   if (!S.judged) { S.judged = {}; const lim = addD(today(), -1); S.runs.forEach(r => { if (r.date < lim) S.judged[r.id] = 1; }); save(); }
   const lim = addD(today(), -3), fresh = S.runs.filter(r => !S.judged[r.id] && r.date >= lim && r.km > 0).sort((a, b) => a.date.localeCompare(b.date));
   S.runs.forEach(r => { if (!S.judged[r.id] && r.date < lim) S.judged[r.id] = 1; });
@@ -1686,23 +1680,26 @@ function coachCheck() {
 function coachBubble(m, i) {
   return `<div class="cvote"><b>${m.vote}</b><span>/10</span></div><div class="csum">${esc(m.title)}<br><span>${fmtD(m.date)} · ${esc(m.sum)}</span></div><p>${esc(m.text)}</p>`;
 }
-function coachPop(m, more) {
+function popBox(inner, iconSel, label) {
   $$('.cpop').forEach(x => x.remove());
   const el = document.createElement('div'); el.className = 'cpop';
-  el.innerHTML = `<div class="cbox" role="dialog" aria-label="Giudizio del coach"><div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">giudizio di fine corsa</div></div></div>${coachBubble(m, S.chat.length - 1)}
-    ${more ? `<div class="small muted">+${more} altr${more === 1 ? 'o giudizio' : 'i giudizi'} nella chat</div>` : ''}<button class="btn" data-cclose>Ok, ricevuto</button></div>`;
+  el.innerHTML = `<div class="cbox" role="dialog" aria-label="${label}">${inner}<button class="btn" data-cclose>Ok, ricevuto</button></div>`;
   document.body.appendChild(el);
   el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-cclose]')) {
-    const ic = $('.chatbtn'), bx = el.querySelector('.cbox');
+    const ic = $(iconSel), bx = el.querySelector('.cbox');
     if (ic && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const a = bx.getBoundingClientRect(), b = ic.getBoundingClientRect();
       bx.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px,${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(.05)`; bx.style.opacity = '0'; el.classList.add('out');
       setTimeout(() => { el.remove(); ic.classList.add('ping'); setTimeout(() => ic.classList.remove('ping'), 700); }, 450); }
     else el.remove(); } });
 }
+function coachPop(m, more) {
+  popBox(`<div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">giudizio di fine corsa</div></div></div>${coachBubble(m, S.chat.length - 1)}
+    ${more ? `<div class="small muted">+${more} altr${more === 1 ? 'o giudizio' : 'i giudizi'} nella chat</div>` : ''}`, '.chatbtn:not(.tchatbtn)', 'Giudizio del coach');
+}
 function vChat() {
   if (S.chatUnread) { S.chatUnread = 0; save(); }
   const C = S.chat || [];
-  let h = `<button class="back" data-act="dback">‹ Indietro</button><div class="chead big"><span class="cav">🧢</span><div><h2 style="margin:0">Il Coach</h2><div class="small muted">parla tutti i dialetti, non perdona in nessuno</div></div></div>`;
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><div class="chead big"><span class="cav">🧢</span><div><h2 style="margin:0">Il Coach</h2><div class="small muted">giudica ogni corsa, senza pietà</div></div></div>`;
   if (!C.length) return h + `<div class="card"><p class="muted">Ancora niente da giudicare. Vai a correre: appena la corsa arriva dal Garmin, il coach ti dice cosa ne pensa.</p></div>`;
   let lastD = '';
   h += `<div class="chat">` + C.map((m, i) => { const sep = m.date !== lastD ? `<div class="cday">${fmtLong(m.date)}</div>` : ''; lastD = m.date; return sep + `<div class="cmsg">${coachBubble(m, i)}</div>`; }).join('') + `</div>`;
@@ -1720,44 +1717,69 @@ function seriesBack(dates, vals, n) {
   if (bi < 0) for (let i = 0; i < li; i++) if (vals[i] != null && vals[i] > 0) { bi = i; break; }
   return bi < 0 ? {now: vals[li], then: null} : {now: vals[li], then: vals[bi], days: diff(dates[li], dates[bi])};
 }
-function trendCard(kind) {
+const TKIND = {vo2: ['VO2 Max', '🫀'], thr: ['Soglia', '⚡'], race: ['Previsione gara', '🏁']};
+// il commento sull'andamento: cambia a ogni nuova seduta (la chiave contiene l'ultima corsa)
+function trendMsg(kind) {
   const last = [...S.runs].sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id)).pop(), sd = hashS((last ? last.id : 'x') + kind);
   const P = a => pick(a, sd), Q = a => pick(a, sd >> 4), D = lastDays(91), lines = [];
   const left = diff(raceDate(), today()), wk = Math.max(1, Math.round(left / 7));
+  let val = '';
   if (kind === 'vo2') {
     const g = D.map(d => wv(d, 'vo2')); let T = g.some(x => x) ? seriesBack(D, g, 30) : null;
     if (!T) { const C = curve(10, 91); if (C) T = seriesBack(C.weeks, C.vd, 30); }
-    if (!T) return '';
-    const dv = T.then ? T.now - T.then : 0, n = Math.round(T.now);
-    if (T.then == null) lines.push(P([`VO2 a ${n}. Per dire se sali o scendi mi servono più dati, guagliò. Corri e poi ne parliamo.`]));
-    else if (dv >= 1) lines.push(P([`VO2 da ${Math.round(T.then)} a ${n} in un mese. Ammazza oh, il motore gira! Non ti montare la testa però.`, `+${Math.round(dv)} di VO2 in un mese. Mizzica, i polmoni hanno fatto l'abbonamento premium.`, `VO2 che sale a ${n}. Bea, ciò! Continua così e il Garmin ti chiede l'autografo.`]));
-    else if (dv <= -1) lines.push(P([`VO2 da ${Math.round(T.then)} a ${n}. Uè, stiamo andando in retromarcia? Belin, che delusione.`, `${Math.round(dv)} di VO2 in un mese. Mannaggia, il motore perde colpi. Troppo divano o troppa pizza?`, `VO2 in calo a ${n}. Ostrega, ti sei messo in pausa senza avvisare?`]));
-    else lines.push(P([`VO2 fermo a ${n}. Stabile, come la nonna sulla sedia a dondolo. Va bene, ma mica tanto.`, `VO2 a ${n}, sempre lì. Né carne né pesce. Boh, icché ti devo di'.`, `VO2 piatto a ${n}. Calma piatta, come il lago di Garda a ferragosto. Serve un po' di vento, eh.`]));
-    lines.push(Q(n >= 58 ? [`Con ${n} il sotto 40 è roba tua, se non fai il bischero.`] : n >= 54 ? [`Con ${n} il sotto 40 si vede all'orizzonte. Mancano ${left} giorni: niente scherzi.`, `A ${n} ci sei quasi. Adesso le ripetute vanno fatte, non pensate.`] : [`Con ${n} il sotto 40 è ancora lontanuccio. ${left} giorni: si suda, cumpà.`, `A ${n} per il sotto 40 serve ancora tanto lavoro. Daje.`]));
+    if (!T) return null;
+    const dv = T.then ? T.now - T.then : 0, n = Math.round(T.now); val = n;
+    if (T.then == null) lines.push(`VO2 a ${n}. Per dire se sali o scendi mi servono più dati. Corri, poi ne parliamo.`);
+    else if (dv >= 1) lines.push(P([`VO2 da ${Math.round(T.then)} a ${n} in un mese. Il motore gira. Non montarti la testa però.`, `+${Math.round(dv)} di VO2 in un mese. I polmoni hanno fatto l'abbonamento premium.`, `VO2 che sale a ${n}. Continua così e il Garmin ti chiede l'autografo.`]));
+    else if (dv <= -1) lines.push(P([`VO2 da ${Math.round(T.then)} a ${n}. Stiamo andando in retromarcia? Che delusione.`, `${Math.round(dv)} di VO2 in un mese. Il motore perde colpi. Troppo divano o troppa pizza?`, `VO2 in calo a ${n}. Ti sei messo in pausa senza avvisare?`]));
+    else lines.push(P([`VO2 fermo a ${n}. Stabile, come la nonna sulla sedia a dondolo. Va bene, ma mica tanto.`, `VO2 a ${n}, sempre lì. Né carne né pesce.`, `VO2 piatto a ${n}. Calma piatta. Serve un po' di vento, eh.`]));
+    lines.push(Q(n >= 58 ? [`Con ${n} il sotto 40 è roba tua, se non fai lo scemo.`] : n >= 54 ? [`Con ${n} il sotto 40 si vede all'orizzonte. Mancano ${left} giorni: niente scherzi.`, `A ${n} ci sei quasi. Adesso le ripetute vanno fatte, non pensate.`] : [`Con ${n} il sotto 40 è ancora lontano. ${left} giorni: si suda.`, `A ${n} per il sotto 40 serve ancora tanto lavoro. Muoviti.`]));
   } else if (kind === 'thr') {
     const hist = S.thrHist || {}, pv = D.map(d => hist[d] && hist[d].pace || null);
     let T = pv.some(x => x) ? seriesBack(D, pv, 30) : null;
     if (!T) { const C = curve(10, 91); if (C) T = seriesBack(C.weeks, C.v.map(x => x ? x / 10 * 1.06 : null), 30); }
-    if (!T) return '';
-    const ds = T.then ? Math.round(T.then - T.now) : 0, now = fp(T.now), target = 4 * 60 + 15;
-    if (T.then == null) lines.push(P([`Soglia a ${now}/km. Per l'andamento servono più sedute. Pazienza, che la fretta è cattiva consigliera.`]));
-    else if (ds >= 3) lines.push(P([`Soglia da ${fp(T.then)} a ${now}/km: ${ds} secondi guadagnati in un mese. Socmel, che roba!`, `${ds} secondi in meno sulla soglia. Jamme bell'! Le ripetute lunghe stanno pagando.`, `Soglia scesa a ${now}/km. Taac, questa è crescita. Non abituarti ai complimenti.`]));
-    else if (ds <= -3) lines.push(P([`Soglia da ${fp(T.then)} a ${now}/km: ${-ds} secondi PERSI. Ma va' a remengo! Che è successo?`, `Soglia che peggiora di ${-ds} secondi. Mannaggia 'a marina, qualcuno ha saltato le ripetute?`, `${-ds} secondi persi sulla soglia. Bischero! La soglia non si allena sul divano.`]));
-    else lines.push(P([`Soglia ferma a ${now}/km. Stabile. Come una relazione di dieci anni: tranquilla, ma senza scintille.`, `Soglia a ${now}/km, sempre quella. Né su né giù. Ajò, dai una mossa.`, `Soglia piantata a ${now}/km. Bogia nen, eh? Qui non si muove niente.`]));
+    if (!T) return null;
+    const ds = T.then ? Math.round(T.then - T.now) : 0, now = fp(T.now), target = 4 * 60 + 15; val = now;
+    if (T.then == null) lines.push(`Soglia a ${now}/km. Per l'andamento servono più sedute. Pazienza.`);
+    else if (ds >= 3) lines.push(P([`Soglia da ${fp(T.then)} a ${now}/km: ${ds} secondi guadagnati in un mese. Finalmente.`, `${ds} secondi in meno sulla soglia. Le ripetute lunghe stanno pagando. Non mollare adesso.`, `Soglia scesa a ${now}/km. Questa è crescita. Non abituarti ai complimenti.`]));
+    else if (ds <= -3) lines.push(P([`Soglia da ${fp(T.then)} a ${now}/km: ${-ds} secondi PERSI. Che è successo?`, `Soglia che peggiora di ${-ds} secondi. Qualcuno ha saltato le ripetute?`, `${-ds} secondi persi sulla soglia. La soglia non si allena sul divano.`]));
+    else lines.push(P([`Soglia ferma a ${now}/km. Stabile. Come una relazione di dieci anni: tranquilla, ma senza scintille.`, `Soglia a ${now}/km, sempre quella. Né su né giù. Dai una mossa.`, `Soglia piantata a ${now}/km. Qui non si muove niente.`]));
     const gap = Math.round(T.now - target);
-    lines.push(Q(gap <= 0 ? [`Sei già sotto i 4:15 di soglia che servono: adesso non rovinare tutto.`] : [`Per il sotto 40 la soglia va portata verso i 4:15/km: mancano ${gap} secondi, in ${wk} settimane. ${gap / wk > 2 ? 'Tanta roba, cumpà.' : 'Fattibile, se non fai il furbo.'}`, `Obiettivo soglia 4:15/km: ancora ${gap} secondi. Piano piano, ma sempre piano no.`]));
+    lines.push(Q(gap <= 0 ? [`Sei già sotto i 4:15 di soglia che servono: adesso non rovinare tutto.`] : [`Per il sotto 40 la soglia va portata verso i 4:15/km: mancano ${gap} secondi, in ${wk} settimane. ${gap / wk > 2 ? 'Tanta roba.' : 'Fattibile, se non fai il furbo.'}`, `Obiettivo soglia 4:15/km: ancora ${gap} secondi. Piano piano, ma sempre piano no.`]));
   } else {
-    const F = fitness(); if (!F) return '';
+    const F = fitness(); if (!F) return null;
     const t10 = F.pred(10), goal = Math.abs(S.goal.dist - 10) < 0.05 ? S.goal.sec : riegel(S.goal.sec, S.goal.dist, 10);
-    const C = curve(10, 91), T = C ? seriesBack(C.weeks, C.v, 28) : null, dt = T && T.then ? Math.round(T.then - T.now) : 0, gap = Math.round(t10 - goal);
-    if (!T || T.then == null) lines.push(P([`Oggi il 10 km lo fai in ${dur(t10)}. Per dire dove andiamo servono più settimane di dati.`]));
-    else if (dt >= 10) lines.push(P([`In un mese la previsione è scesa di ${dt} secondi: da ${dur(T.then)} a ${dur(t10)}. Eja, così si fa!`, `${dt} secondi guadagnati sul 10 km in un mese. Ammazza oh, stai a diventà 'na freccia.`, `Previsione da ${dur(T.then)} a ${dur(t10)}. Bea, ciò! Il cronometro comincia ad avere paura.`]));
-    else if (dt <= -10) lines.push(P([`Previsione peggiorata di ${-dt} secondi in un mese. Uè, ma stiamo correndo all'indietro? Minchia.`, `Da ${dur(T.then)} a ${dur(t10)}: si va nella direzione sbagliata. Mannaggia, rimettiti in riga.`]));
-    else lines.push(P([`Previsione ferma a ${dur(t10)}. Stabile come il traffico sul raccordo: non si muove.`, `10 km in ${dur(t10)}, come un mese fa. Mah. Se po' fa' de mejo.`, `${dur(t10)} sul 10 km, sempre lì. Né su né giù, come l'ascensore rotto del condominio.`]));
-    if (gap <= 0) lines.push(Q([`E sei già sotto l'obiettivo di ${dur(goal)}! Adesso guai a te se rovini tutto il giorno della gara.`]));
-    else { const pw = Math.round(gap / wk), gs = (Math.floor(gap / 60) ? Math.floor(gap / 60) + (Math.floor(gap / 60) === 1 ? ' minuto e ' : ' minuti e ') : '') + (gap % 60) + ' secondi'; lines.push(Q([`All'obiettivo di ${dur(goal)} mancano ${gs}: ${pw} secondi a settimana per ${wk} settimane. ${pw > 25 ? 'Tanta roba. Ma tanta, eh.' : pw > 12 ? 'Si può fare, se non fai il bischero.' : 'Alla portata. Non sprecarla.'}`, `Al ${dur(goal)} mancano ${gs}. In ${wk} settimane. ${pw > 25 ? 'Auguri, ti servirà.' : 'Daje, che ce la fai.'}`])); }
+    const C = curve(10, 91), T = C ? seriesBack(C.weeks, C.v, 28) : null, dt = T && T.then ? Math.round(T.then - T.now) : 0, gap = Math.round(t10 - goal); val = dur(t10);
+    if (!T || T.then == null) lines.push(`Oggi il 10 km lo fai in ${dur(t10)}. Per dire dove andiamo servono più settimane di dati.`);
+    else if (dt >= 10) lines.push(P([`In un mese la previsione è scesa di ${dt} secondi: da ${dur(T.then)} a ${dur(t10)}. Così si fa.`, `${dt} secondi guadagnati sul 10 km in un mese. Stai diventando una freccia. Lenta, ma una freccia.`, `Previsione da ${dur(T.then)} a ${dur(t10)}. Il cronometro comincia ad avere paura.`]));
+    else if (dt <= -10) lines.push(P([`Previsione peggiorata di ${-dt} secondi in un mese. Stiamo correndo all'indietro?`, `Da ${dur(T.then)} a ${dur(t10)}: si va nella direzione sbagliata. Rimettiti in riga.`]));
+    else lines.push(P([`Previsione ferma a ${dur(t10)}. Stabile come il traffico in tangenziale: non si muove.`, `10 km in ${dur(t10)}, come un mese fa. Si può fare di meglio.`, `${dur(t10)} sul 10 km, sempre lì. Come l'ascensore rotto del condominio.`]));
+    if (gap <= 0) lines.push(`E sei già sotto l'obiettivo di ${dur(goal)}! Adesso guai a te se rovini tutto il giorno della gara.`);
+    else { const pw = Math.round(gap / wk), gs = (Math.floor(gap / 60) ? Math.floor(gap / 60) + (Math.floor(gap / 60) === 1 ? ' minuto e ' : ' minuti e ') : '') + (gap % 60) + ' secondi';
+      lines.push(Q([`All'obiettivo di ${dur(goal)} mancano ${gs}: ${pw} secondi a settimana per ${wk} settimane. ${pw > 25 ? 'Tanta roba. Ma tanta, eh.' : pw > 12 ? 'Si può fare, se non fai lo scemo.' : 'Alla portata. Non sprecarla.'}`, `Al ${dur(goal)} mancano ${gs}. In ${wk} settimane. ${pw > 25 ? 'Auguri, ti serviranno.' : 'Ce la puoi fare, se ti impegni.'}`])); }
   }
-  return `<div class="card ctrend"><div class="chead"><span class="cav">🧢</span><div><b>Il Coach dice</b><div class="small muted">si aggiorna a ogni seduta${last ? ' · ultima ' + fmtD(last.date) : ''}</div></div></div><p>${esc(lines.join(' '))}</p></div>`;
+  return {key: kind + ':' + (last ? last.id : '-') + ':' + val, date: today(), ts: Date.now(), val: String(val), text: lines.join(' ')};
+}
+const tchat = k => { S.tchat = S.tchat || {}; return (S.tchat[k] = S.tchat[k] || []); };
+function tchatTop(k) {
+  const n = (S.tunread || {})[k] || 0;
+  return `<div class="dtop"><button class="back" data-act="dback">‹ Indietro</button><button class="avatar chatbtn tchatbtn" data-act="detail" data-k="tchat:${k}" aria-label="Commenti del coach">${CHAT_ICO}${n ? `<i class="badge">${n}</i>` : ''}</button></div>`;
+}
+function trendCheck(k) {
+  const m = trendMsg(k); if (!m) return; const L = tchat(k);
+  if (L.length && L[L.length - 1].key === m.key) return;
+  L.push(m); if (L.length > 60) L.splice(0, L.length - 60);
+  S.tunread = S.tunread || {}; S.tunread[k] = (S.tunread[k] || 0) + 1; save();
+  const ic = $('.tchatbtn'); if (ic) ic.innerHTML = CHAT_ICO + `<i class="badge">${S.tunread[k]}</i>`;
+  popBox(`<div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">${TKIND[k][1]} ${TKIND[k][0]} · com'è andata ultimamente</div></div></div><p>${esc(m.text)}</p>`, '.tchatbtn', 'Commento del coach');
+}
+function vTChat(k) {
+  if (S.tunread && S.tunread[k]) { S.tunread[k] = 0; save(); }
+  const C = tchat(k);
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><div class="chead big"><span class="cav">🧢</span><div><h2 style="margin:0">${TKIND[k][1]} ${TKIND[k][0]}</h2><div class="small muted">i commenti del coach, uno per ogni seduta</div></div></div>`;
+  if (!C.length) return h + `<div class="card"><p class="muted">Ancora nessun commento.</p></div>`;
+  let lastD = '';
+  return h + `<div class="chat">` + C.map(m => { const sep = m.date !== lastD ? `<div class="cday">${fmtLong(m.date)}</div>` : ''; lastD = m.date; return sep + `<div class="cmsg"><p style="margin:0">${esc(m.text)}</p></div>`; }).join('') + `</div>`;
 }
 
 /* ---------------- render ---------------- */
@@ -1771,6 +1793,7 @@ function render() {
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#main [data-count]').forEach(cnt => { const to = +cnt.dataset.count, ms = +cnt.dataset.ms, t0 = performance.now() + 450;
     const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); });
   coachCheck();
+  if (TKIND[view.detail]) trendCheck(view.detail);
   { const t = today(), pk = plannedKcal(t); if (pk && S.intake[t] !== pk) { S.intake[t] = pk; save(); } }
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());

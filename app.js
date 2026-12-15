@@ -873,7 +873,6 @@ function vOggi() {
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
       <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
-    h += `<div class="card"><h3>Dieta di oggi</h3>${kcalBlock()}<div class="mtap" data-act="detail" data-k="pasti">${macroLine(m)}<div class="more">Esempio di pasti ›</div></div>${weightToday()}</div>`;
   }
   return h;
 }
@@ -1271,7 +1270,6 @@ function calSection() { // in Impostazioni: turni letti, regole e file per il ca
 function vAltro() {
   const p = S.profile;
   let h = `<h2>Impostazioni</h2>` + garminCard() + calSection();
-  h += `<button class="card linkcard" data-act="detail" data-k="pasti"><span class="wk-title">🍽️ Pasti di esempio</span><span class="small muted">colazione, pranzo, cena e spuntini con i grammi ›</span></button>`;
   h += `<details><summary><span class="wk-title">Installa sul telefono</span></summary><div class="in small">
     <p>In Chrome su Android: apri l'app, tocca i tre puntini › «Installa app» (o «Aggiungi a schermata Home»). Comparirà l'icona rosa di Matt.</p>
     <p>Una volta installata funziona anche offline: scheda e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
@@ -1380,18 +1378,21 @@ function energyStats() {
   }
   return res;
 }
-function vKcal() {
+function vKcal(tab) {
   const D = lastDays(91), K = kcal(today());
-  let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>Peso e calorie</h2>`;
-  h += `<div class="card"><h3>Oggi</h3><div class="kcalrow">${kcalRing(K, 140)}<div class="kleg">
+  let h = tab ? '' : `<button class="back" data-act="dback">‹ Indietro</button><h2>Peso e calorie</h2>`;
+  const P = {};
+  h += `<div class="card"><h3>Calorie di oggi</h3><div class="kcalrow">${kcalRing(K, 140)}<div class="kleg">
     <div><i style="background:#4f8cff"></i><span>Basali</span><b>${K.bmr != null ? K.bmr.toLocaleString('it-IT') : '–'}</b></div>
     <div><i style="background:#ff4d5e"></i><span>Movimento</span><b>${K.act.toLocaleString('it-IT')}</b></div>
-    <div class="small muted">${K.actv ? 'Attività ' + K.actv + ' kcal' : 'Nessuna attività'}${K.steps ? ' · ' + K.steps.toLocaleString('it-IT') + ' passi' : ''}</div></div></div></div>`;
+    <div class="small muted">${K.actv ? 'Attività ' + K.actv + ' kcal' : 'Nessuna attività'}${K.steps ? ' · ' + K.steps.toLocaleString('it-IT') + ' passi' : ''}</div></div></div>${tab ? weightToday() : ''}</div>`;
+  P.today = h; h = '';
   // peso
   const man = Object.fromEntries(S.weights.map(w => [w.date, w.kg])), wv2 = D.map(d => man[d] ?? (S.well[d] && S.well[d].weight) ?? null), wl = wv2.filter(x => x);
   h += `<div class="card"><h3>Peso, ultimi 3 mesi</h3>${wl.length ? svgChart({dates: D, h: 160, label: 'Peso 3 mesi', fmt: v => v.toFixed(1), unit: ' kg', lastLabel: true, series: [{v: wv2, color: 'var(--acc)', w: 2.4, join: true, dots: true}]})
     + (wl.length >= 2 ? `<p class="small">${change(wl[0], wl[wl.length - 1], v => v.toFixed(1).replace('.', ','), true, ' kg')} · min ${Math.min(...wl).toFixed(1).replace('.', ',')} · max ${Math.max(...wl).toFixed(1).replace('.', ',')}</p>` : '')
-    : '<p class="small muted">Ancora nessun peso: inseriscilo ogni giorno nella card della dieta in Oggi.</p>'}</div>`;
+    : '<p class="small muted">Ancora nessun peso: inseriscilo ogni giorno qui sopra, in «Calorie di oggi».</p>'}</div>`;
+  P.weight = h; h = '';
   // calorie
   const ks = D.map(d => kcal(d)), A = ks.map(k => k.bmr || 0), B = ks.map(k => k.act), last30 = ks.slice(-31, -1), avg = f => Math.round(last30.reduce((a, k) => a + f(k), 0) / (last30.length || 1));
   const I = D.map(d => d < today() ? intakeAt(d) : null), bal = D.slice(-15, -1).map((d, j) => { const k = ks[ks.length - 15 + j], i = intakeAt(d); return k.bmr != null && i ? i - k.tot : null; }).filter(x => x != null);
@@ -1400,8 +1401,12 @@ function vKcal() {
     ${bal.length ? `<p class="small">Bilancio medio ultimi 14 giorni: <b class="${mean(bal) >= 0 ? 'okt' : 'hott'}">${mean(bal) >= 0 ? '+' : ''}${Math.round(mean(bal))} kcal al giorno</b> (mangiate − consumate, secondo le stime)</p>` : ''}
     <p class="small">Media ultimi 30 giorni: <b>${avg(k => k.tot).toLocaleString('it-IT')} kcal</b> al giorno (basali ${avg(k => k.bmr || 0).toLocaleString('it-IT')} · movimento ${avg(k => k.act).toLocaleString('it-IT')})</p>
     <p class="small muted">Il movimento sono le calorie delle attività del Garmin più una stima dai passi. Le basali sono stimate da peso, altezza, età e sesso del profilo. Le mangiate sono quelle della dieta del giorno: l'app dà per scontato che la segui.</p></div>`;
-  h += adaptCard();
-  return h;
+  P.kcal = h; P.adapt = adaptCard();
+  return tab ? P : P.today + P.weight + P.kcal + P.adapt;
+}
+function vDieta() {
+  const K = vKcal(true);
+  return `<h2>Dieta</h2>` + K.today + K.kcal + vPasti(true) + K.weight + K.adapt;
 }
 function vProf() {
   const p = S.profile, L = lastWeight(), age = ageOf(p.birth);
@@ -1542,10 +1547,10 @@ function adaptCard() {
   if (S.dietAdj.length) h += `<p class="small muted" style="margin-top:8px">Modifiche fatte: ${S.dietAdj.map(a => `${fmtD(a.date)} ${a.dc > 0 ? '+' : ''}${a.dc} g`).join(' · ')}</p>`;
   return h + `</div>`;
 }
-function vPasti() {
+function vPasti(tab) {
   const t = today(), L = locate(t), todayK = !L.before && !L.after ? dayKind(dayInfo(L.w, L.i)) : 'facile';
   const kind = view.pkind || todayK, D = planDay(kind), P = S.pasti, f1 = x => Math.round(x);
-  let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>Pasti di esempio</h2>
+  let h = (tab ? `<h2 style="margin-top:22px">${kind === todayK ? 'La dieta di oggi' : 'Dieta per un giorno di ' + DAYKIND.find(x => x[0] === kind)[1].toLowerCase()}</h2>` : `<button class="back" data-act="dback">‹ Indietro</button><h2>Pasti di esempio</h2>`) + `
     <div class="seg wrap">${DAYKIND.map(([k, l]) => `<button data-act="pkind" data-k="${k}" ${k === kind ? 'aria-pressed="true"' : ''}>${l}${k === todayK ? ' · oggi' : ''}</button>`).join('')}</div>
     <div class="card"><div class="small muted">Obiettivo della giornata</div>${macroLine({p: D.T.p, c: D.T.c, f: D.T.f})}
     <div class="small muted" style="margin-top:6px">Con questi pasti: <b style="color:var(--ink)">${f1(D.tot.p)} g proteine · ${f1(D.tot.c)} g carboidrati · ${f1(D.tot.f)} g grassi</b> · circa ${f1(D.tot.p * 4 + D.tot.c * 4 + D.tot.f * 9).toLocaleString('it-IT')} kcal. Pesi a crudo.</div></div>`;
@@ -1704,13 +1709,13 @@ function coinCheck() {
 }
 
 /* ---------------- render ---------------- */
-const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['altro', 'Impostazioni']];
+const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['pig', '🐷 RunCoin'], ['dieta', '🥗 Dieta'], ['altro', 'Impostazioni']];
 function render() {
   const a = document.activeElement;
   if (a && $('#main').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'file' && !render.force) { render.pending = true; return; }
   render.pending = false; render.force = false;
   $('#nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" ${view.tab === k ? 'aria-current="page"' : ''}>${l}</button>`).join('');
-  $('#main').innerHTML = view.detail ? vDetail(view.detail) : ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, pig: vPig})[view.tab]();
+  $('#main').innerHTML = view.detail ? vDetail(view.detail) : ({oggi: vOggi, sett: vSett, piano: vPiano, corse: vCorse, salute: vSalute, prog: vProg, altro: vAltro, pig: vPig, dieta: vDieta})[view.tab]();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $$('#main [data-count]').forEach(cnt => { const to = +cnt.dataset.count, ms = +cnt.dataset.ms, t0 = performance.now() + 450;
     const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); });
   coinCheck();
@@ -1729,7 +1734,7 @@ function rerender() { render.force = true; render(); }
 
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]');
-  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.edit = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
+  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.edit = null; view.pkind = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
   const b = e.target.closest('#main [data-act]'); if (!b) return;
   const act = b.dataset.act;
   switch (act) {

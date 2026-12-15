@@ -294,3 +294,16 @@ table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 .card.tom > .small.muted span{display:none}
 .lane.hasslot{position:relative;padding-right:108px}
 .lane.hasslot .slot{top:10px;right:12px}
+/* pasti */
+.seg.wrap{flex-wrap:wrap}
+.seg.wrap button{flex:1 1 30%}
+.mtap{cursor:pointer;border-radius:12px}
+.mtap .more{margin-top:4px}
+.meal .mh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.meal .mh h3{margin:0}
+.food{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.food:last-of-type{border-bottom:0}
+.food b{font:700 17px var(--disp);color:var(--acc-ink);white-space:nowrap;text-align:right}
+.pe{border-bottom:1px solid var(--line);padding:8px 0 10px}
+.pe4{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px}
+.linkcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;color:var(--ink);cursor:pointer}

@@ -1312,9 +1312,11 @@ function weightToday() {
   const t = today(), w = S.weights.find(x => x.date === t), L = lastWeight();
   const prev = [...S.weights].filter(x => x.date < t).sort((a, b) => a.date.localeCompare(b.date)).pop();
   const delta = w && prev ? w.kg - prev.kg : null;
-  return `<div class="wtoday"><label for="wtd">⚖️ Peso di oggi</label><div class="wtr"><input id="wtd" inputmode="decimal" value="${w ? String(w.kg).replace('.', ',') : ''}" placeholder="${L ? String(L.kg).replace('.', ',') : '76,5'}"><span>kg</span>
+  const bmi = bmiOf();
+  return `<div class="wtoday"><div class="row" style="justify-content:space-between;align-items:baseline;margin:0"><label for="wtd">⚖️ Peso di oggi</label><span class="small muted">${bmi ? `BMI <b style="color:var(--ink)">${bmi.toFixed(1).replace('.', ',')}</b> · ${bmiCat(bmi)}` : 'BMI: altezza nel profilo'}</span></div><div class="wtr"><input id="wtd" inputmode="decimal" value="${w ? String(w.kg).replace('.', ',') : ''}" placeholder="${L ? String(L.kg).replace('.', ',') : '76,5'}"><span>kg</span>
     <button class="btn sm" data-act="wtoday">${w ? 'Aggiorna' : 'Salva'}</button></div>
-    <div class="small muted">${w ? `Salvato oggi${delta != null ? ` · ${delta > 0 ? '+' : ''}${delta.toFixed(1).replace('.', ',')} kg dal ${fmtD(prev.date)}` : ''}` : L ? `Ultimo: ${String(L.kg).replace('.', ',')} kg il ${fmtD(L.date)}` : 'Pesati la mattina a digiuno.'}</div></div>`;
+    <div class="small muted">${w ? `Salvato oggi${delta != null ? ` · ${delta > 0 ? '+' : ''}${delta.toFixed(1).replace('.', ',')} kg dal ${fmtD(prev.date)}` : ''}` : L ? `Ultimo: ${String(L.kg).replace('.', ',')} kg il ${fmtD(L.date)}` : 'Pesati la mattina a digiuno.'}</div>
+    <div class="small" data-act="wtoggle" style="color:var(--acc);cursor:pointer;margin-top:6px">${view.wshow ? 'Nascondi il grafico del peso ▴' : 'Grafico del peso degli ultimi 3 mesi ▾'}</div></div>`;
 }
 // peso valido in una data: l'ultimo inserito a mano fino a quel giorno, altrimenti quello del Garmin
 function weightAt(date) {
@@ -1423,7 +1425,7 @@ function vKcal(tab) {
 }
 function vDieta() {
   const K = vKcal(true);
-  return `<h2>Dieta</h2>` + K.today + (view.kshow ? K.kcal : '') + vPasti(true) + K.weight + K.adapt;
+  return `<h2>Dieta</h2>` + K.today + (view.kshow ? K.kcal : '') + (view.wshow ? K.weight : '') + vPasti(true) + K.adapt;
 }
 function vProf() {
   const p = S.profile, L = lastWeight(), age = ageOf(p.birth);
@@ -1639,6 +1641,7 @@ document.addEventListener('click', e => {
       for (let d = S.plan.start; d <= today(); d = addD(d, 1)) if (S.intake[d] == null) { const pk = plannedKcal(d); if (pk) S.intake[d] = pk; }
       S.tables.dieta.rows.forEach((r, i) => { if (i < 6) r[2] = String(Math.max(0, Math.round(numP(r[2]) + dc))); });
       S.dietAdj.push({date: today(), dc}); save(); toast('Dieta aggiornata'); rerender(); break; }
+    case 'wtoggle': view.wshow = !view.wshow; rerender(); break;
     case 'ktoggle': view.kshow = !view.kshow; rerender(); break;
     case 'pkind': view.pkind = b.dataset.k; rerender(); break;
     case 'pshake': S.pasti.shake.on = !S.pasti.shake.on; save(); rerender(); break;

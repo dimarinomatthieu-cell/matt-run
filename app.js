@@ -1536,12 +1536,12 @@ function rerender() { render.force = true; render(); }
 
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]');
-  if (tb) { view.detail = null; view.tab = tb.dataset.tab; view.edit = null; if (view.tab !== 'corse') view.prefill = null; rerender(); scrollTo(0, 0); return; }
+  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.edit = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
   const b = e.target.closest('#main [data-act]'); if (!b) return;
   const act = b.dataset.act;
   switch (act) {
-    case 'detail': view.detail = b.dataset.k; rerender(); scrollTo(0, 0); break;
-    case 'dback': view.detail = null; rerender(); scrollTo(0, 0); break;
+    case 'detail': if (view.detail !== b.dataset.k) { view.detail = b.dataset.k; pushNav(); } rerender(); scrollTo(0, 0); break;
+    case 'dback': if (history.state && history.state.app && history.state.n > 0) history.back(); else { view.detail = null; rerender(); scrollTo(0, 0); } break;
     case 'rdist': view.rdist = +b.dataset.k; rerender(); break;
     case 'wk': view.wk = clamp((view.wk ?? currentWeek()) + Number(b.dataset.n), 0, NW() - 1); rerender(); break;
     case 'done': setStatus(b.dataset.date, 'done'); break;
@@ -1625,6 +1625,18 @@ document.addEventListener('click', e => {
       view.gen = null; view.wk = null; save(); toast('Nuova scheda attiva!'); view.tab = 'piano'; rerender(); scrollTo(0, 0); break; }
     case 'gencancel': view.gen = null; rerender(); break;
   }
+});
+
+/* ---------------- tasto indietro del telefono ---------------- */
+// ogni pagina aperta entra nella cronologia: il tasto indietro di Android torna alla pagina prima invece di chiudere l'app
+let navN = 0;
+function pushNav() { navN++; history.pushState({app: 1, n: navN, tab: view.tab, d: view.detail || null}, ''); }
+history.replaceState({app: 1, n: 0, tab: 'oggi', d: null}, '');
+window.addEventListener('popstate', e => {
+  const st = e.state && e.state.app ? e.state : {n: 0, tab: 'oggi', d: null};
+  navN = st.n; view.tab = st.tab; view.detail = st.d; view.edit = null;
+  const dl = $('#dlg'); if (dl && dl.open) dl.close();
+  rerender(); scrollTo(0, 0);
 });
 
 /* ---------------- avvio ---------------- */

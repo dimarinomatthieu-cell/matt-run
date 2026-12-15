@@ -307,3 +307,14 @@ table.coins td.cn.sv,.coinp.sv{color:#cfd5df}
 .pe{border-bottom:1px solid var(--line);padding:8px 0 10px}
 .pe4{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px}
 .linkcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;text-align:left;color:var(--ink);cursor:pointer}
+.wlist{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0}
+.wact{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px}
+.wact i{width:10px;height:10px;border-radius:50%;background:#4a4a52;flex:none}
+.wact span{color:var(--muted);width:30px;flex:none}
+.wact b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wact em{margin-left:auto;font-style:normal;font-size:12px;color:var(--muted)}
+.wact.done i{background:var(--acc)}.wact.done em{color:var(--acc)}
+.wact.today b{font-weight:700}.wact.today i{background:#6b6b74;box-shadow:0 0 0 2px var(--acc-soft)}
+.wact.skip b,.wact.miss b{color:var(--muted);text-decoration:line-through}
+@media (prefers-reduced-motion:no-preference){.wseg{animation:wseg .7s ease-out both}}
+@keyframes wseg{from{opacity:0}}

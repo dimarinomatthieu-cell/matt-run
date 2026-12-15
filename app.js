@@ -845,6 +845,24 @@ function vDetail(k) {
   return h;
 }
 
+// cerchio della settimana: uno spicchio per ogni attività, grigio finché non è fatta, poi rosa
+function weekRing(w, k, pk) {
+  const t = today(), A = [];
+  for (let i = 0; i < 7; i++) { const d = dayInfo(w, i), date = addD(S.plan.start, w * 7 + i); if (d.off) continue;
+    const lab = d.race ? 'Gara' : d.long ? 'Lungo' : d.q ? 'Qualità' : d.rest ? 'Forza' : 'Facile';
+    A.push({date, i, lab: lab + (!d.rest && (d.fa || d.fb) ? ' + forza' : ''), st: isDone(date) ? 'done' : isSkip(date) ? 'skip' : date < t ? 'miss' : date === t ? 'today' : 'todo'}); }
+  const n = A.length || 1, r = 42, C = 2 * Math.PI * r, gap = n > 1 ? 2.2 : 0, seg = C / n;
+  const col = {done: 'var(--acc)', skip: '#3a3a40', miss: '#3a3a40', today: '#6b6b74', todo: '#4a4a52'};
+  const arcs = A.map((a, j) => `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${col[a.st]}" stroke-width="11" stroke-dasharray="${Math.max(0.5, seg - gap)} ${C}" stroke-dashoffset="${-(j * seg + gap / 2)}" transform="rotate(-90 50 50)"${a.st === 'done' ? ' class="wseg"' : ''}/>`).join('');
+  const nd = A.filter(a => a.st === 'done').length;
+  const ring = `<svg class="ring" viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="${nd} attività fatte su ${A.length}">
+    <circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="11"/>${arcs}
+    <text x="50" y="49" text-anchor="middle" font-family="Barlow Condensed" font-weight="800" font-size="22" fill="#fff">${k.toFixed(1).replace('.', ',')}</text>
+    <text x="50" y="63" text-anchor="middle" font-family="Barlow" font-size="9" fill="var(--muted)">di ${pk} km</text></svg>`;
+  const mark = {done: '✓', skip: '–', miss: '', today: 'oggi', todo: ''};
+  const list = A.map(a => `<div class="wact ${a.st}" data-act="detail" data-k="day:${a.date}"><i></i><span>${DAYL[a.i].slice(0, 3)}</span><b>${a.lab}</b><em>${mark[a.st]}</em></div>`).join('');
+  return `<div class="card"><h3>Questa settimana <span class="small muted" style="float:right;font:inherit;font-size:14px">${nd}/${A.length} attività</span></h3><div class="kcalrow" style="cursor:default">${ring}<div class="wlist">${list}</div></div></div>`;
+}
 function vOggi() {
   const t = today(), L = locate(t), rd = raceDate(), left = diff(rd, t);
   let h = header() + bdayCard();
@@ -871,8 +889,7 @@ function vOggi() {
       const slot2 = slotBox(addD(t, 1));
       h += `<div class="card tap ${dt.off ? 'restday' : ''}${slot2 ? ' pr2 tom' : ''}" data-act="detail" data-k="day:${addD(t, 1)}">${slot2}<div class="small muted">Domani <span style="float:right">›</span></div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? 'Riposo' : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${paceGuide(dt.rest ? '' : dt.t)}${tags(dt)}</div>`; }
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
-    h += `<div class="card"><h3>Questa settimana</h3><div class="bar"><i style="width:${Math.min(100, k / pk * 100)}%"></i></div>
-      <div class="small muted">${k.toFixed(1)} km fatti su circa ${pk} previsti</div></div>`;
+    h += weekRing(L.w, k, pk);
   }
   return h;
 }

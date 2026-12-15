@@ -356,3 +356,6 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 4px}
 .ctrend p{margin:10px 0 0;line-height:1.45}
 .dtop{display:flex;align-items:center;justify-content:space-between}
 .dtop .chatbtn{margin-left:auto}
+.wkhead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.wkhead h3{margin:0;flex:1}
+.wkhead .chatbtn{width:34px;height:34px;margin-left:0}

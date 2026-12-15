@@ -94,7 +94,7 @@ function defaults() {
     runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, daycal: {}, thr: null, thrHist: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: [],
-    chat: [], judged: null, chatUnread: 0, intake: {}, dietAdj: [],
+    chat: [], judged: null, chatUnread: 0, tchat: {}, tunread: {}, tseen: {}, wchat: [], wseen: {}, wunread: 0, intake: {}, dietAdj: [],
     pasti: {
       fixed: [
         {m: 'Colazione', n: 'Banana', q: '1 media (120 g)', p: 1.3, c: 23, f: 0.4},
@@ -797,6 +797,7 @@ function vDetail(k) {
   if (k === 'kcal') return vKcal();
   if (k === 'pasti') return vPasti();
   if (k === 'chat') return vChat();
+  if (k === 'wchat') return vWChat();
   if (k.startsWith('tchat:')) return vTChat(k.slice(6));
   const D = lastDays(91);
   if (k === 'vo2') {
@@ -867,7 +868,7 @@ function weekRing(w, k, pk) {
     <text x="50" y="63" text-anchor="middle" font-family="Barlow" font-size="9" fill="var(--muted)">di ${pk} km</text></svg>`;
   const mark = {done: '✓', skip: '–', miss: '', today: 'oggi', todo: ''};
   const list = A.map(a => `<div class="wact ${a.st}" data-act="detail" data-k="day:${a.date}"><i></i><span>${DAYL[a.i].slice(0, 3)}</span><b>${a.lab}</b><em>${mark[a.st]}</em></div>`).join('');
-  return `<div class="card"><h3>Questa settimana <span class="small muted" style="float:right;font:inherit;font-size:14px">${nd}/${A.length} attività</span></h3><div class="kcalrow" style="cursor:default">${ring}<div class="wlist">${list}</div></div></div>`;
+  return `<div class="card"><div class="wkhead"><h3>Questa settimana</h3><span class="small muted">${nd}/${A.length} attività</span>${wchatBtn()}</div><div class="kcalrow" style="cursor:default">${ring}<div class="wlist">${list}</div></div></div>`;
 }
 function vOggi() {
   const t = today(), L = locate(t), rd = raceDate(), left = diff(rd, t);
@@ -1674,18 +1675,20 @@ function coachCheck() {
   if (!fresh.length) return;
   const msgs = fresh.map(judgeRun); fresh.forEach(r => S.judged[r.id] = 1);
   S.chat.push(...msgs); S.chatUnread = (S.chatUnread || 0) + msgs.length; save();
-  const ic = $('.chatbtn'); if (ic) ic.innerHTML = CHAT_ICO + `<i class="badge">${S.chatUnread}</i>`;
+  setBadge('.chatbtn:not(.tchatbtn)', S.chatUnread);
   coachPop(msgs[msgs.length - 1], msgs.length - 1);
 }
 function coachBubble(m, i) {
   return `<div class="cvote"><b>${m.vote}</b><span>/10</span></div><div class="csum">${esc(m.title)}<br><span>${fmtD(m.date)} · ${esc(m.sum)}</span></div><p>${esc(m.text)}</p>`;
 }
-function popBox(inner, iconSel, label) {
+function setBadge(sel, n) { const ic = $(sel); if (ic) ic.innerHTML = CHAT_ICO + (n ? `<i class="badge">${n}</i>` : ''); }
+function popBox(inner, iconSel, label, onClose) {
   $$('.cpop').forEach(x => x.remove());
   const el = document.createElement('div'); el.className = 'cpop';
   el.innerHTML = `<div class="cbox" role="dialog" aria-label="${label}">${inner}<button class="btn" data-cclose>Ok, ricevuto</button></div>`;
   document.body.appendChild(el);
   el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-cclose]')) {
+    if (onClose) onClose();
     const ic = $(iconSel), bx = el.querySelector('.cbox');
     if (ic && !matchMedia('(prefers-reduced-motion: reduce)').matches) { const a = bx.getBoundingClientRect(), b = ic.getBoundingClientRect();
       bx.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px,${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(.05)`; bx.style.opacity = '0'; el.classList.add('out');
@@ -1694,7 +1697,8 @@ function popBox(inner, iconSel, label) {
 }
 function coachPop(m, more) {
   popBox(`<div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">giudizio di fine corsa</div></div></div>${coachBubble(m, S.chat.length - 1)}
-    ${more ? `<div class="small muted">+${more} altr${more === 1 ? 'o giudizio' : 'i giudizi'} nella chat</div>` : ''}`, '.chatbtn:not(.tchatbtn)', 'Giudizio del coach');
+    ${more ? `<div class="small muted">+${more} altr${more === 1 ? 'o giudizio' : 'i giudizi'} nella chat</div>` : ''}`, '.chatbtn:not(.tchatbtn)', 'Giudizio del coach',
+    () => { S.chatUnread = Math.max(0, (S.chatUnread || 0) - 1); save(); setBadge('.chatbtn:not(.tchatbtn)', S.chatUnread); });
 }
 function vChat() {
   if (S.chatUnread) { S.chatUnread = 0; save(); }
@@ -1758,7 +1762,7 @@ function trendMsg(kind) {
     else { const pw = Math.round(gap / wk), gs = (Math.floor(gap / 60) ? Math.floor(gap / 60) + (Math.floor(gap / 60) === 1 ? ' minuto e ' : ' minuti e ') : '') + (gap % 60) + ' secondi';
       lines.push(Q([`All'obiettivo di ${dur(goal)} mancano ${gs}: ${pw} secondi a settimana per ${wk} settimane. ${pw > 25 ? 'Tanta roba. Ma tanta, eh.' : pw > 12 ? 'Si può fare, se non fai lo scemo.' : 'Alla portata. Non sprecarla.'}`, `Al ${dur(goal)} mancano ${gs}. In ${wk} settimane. ${pw > 25 ? 'Auguri, ti serviranno.' : 'Ce la puoi fare, se ti impegni.'}`])); }
   }
-  return {key: kind + ':' + (last ? last.id : '-') + ':' + val, date: today(), ts: Date.now(), val: String(val), text: lines.join(' ')};
+  return {key: kind + ':' + (last ? last.id : '-'), date: today(), ts: Date.now(), val: String(val), text: lines.join(' ')};
 }
 const tchat = k => { S.tchat = S.tchat || {}; return (S.tchat[k] = S.tchat[k] || []); };
 function tchatTop(k) {
@@ -1767,11 +1771,13 @@ function tchatTop(k) {
 }
 function trendCheck(k) {
   const m = trendMsg(k); if (!m) return; const L = tchat(k);
-  if (L.length && L[L.length - 1].key === m.key) return;
+  S.tseen = S.tseen || {}; if (S.tseen[m.key] || L.some(x => x.key === m.key || x.key.startsWith(m.key + ':'))) return;
+  S.tseen[m.key] = 1;
   L.push(m); if (L.length > 60) L.splice(0, L.length - 60);
   S.tunread = S.tunread || {}; S.tunread[k] = (S.tunread[k] || 0) + 1; save();
-  const ic = $('.tchatbtn'); if (ic) ic.innerHTML = CHAT_ICO + `<i class="badge">${S.tunread[k]}</i>`;
-  popBox(`<div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">${TKIND[k][1]} ${TKIND[k][0]} · com'è andata ultimamente</div></div></div><p>${esc(m.text)}</p>`, '.tchatbtn', 'Commento del coach');
+  setBadge('.tchatbtn', S.tunread[k]);
+  popBox(`<div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">${TKIND[k][1]} ${TKIND[k][0]} · com'è andata ultimamente</div></div></div><p>${esc(m.text)}</p>`, '.tchatbtn', 'Commento del coach',
+    () => { S.tunread[k] = Math.max(0, (S.tunread[k] || 0) - 1); save(); setBadge('.tchatbtn', S.tunread[k]); });
 }
 function vTChat(k) {
   if (S.tunread && S.tunread[k]) { S.tunread[k] = 0; save(); }
@@ -1780,6 +1786,60 @@ function vTChat(k) {
   if (!C.length) return h + `<div class="card"><p class="muted">Ancora nessun commento.</p></div>`;
   let lastD = '';
   return h + `<div class="chat">` + C.map(m => { const sep = m.date !== lastD ? `<div class="cday">${fmtLong(m.date)}</div>` : ''; lastD = m.date; return sep + `<div class="cmsg"><p style="margin:0">${esc(m.text)}</p></div>`; }).join('') + `</div>`;
+}
+
+
+/* ---------------- il coach giudica la settimana (cerchio in Oggi) ---------------- */
+function weekJudge(w) {
+  const t = today(), A = [], sd = hashS('w' + w + S.plan.start);
+  for (let i = 0; i < 7; i++) { const d = dayInfo(w, i), date = addD(S.plan.start, w * 7 + i); if (!d.off) A.push({d, date, done: isDone(date), skip: isSkip(date)}); }
+  if (!A.length) return null;
+  const nd = A.filter(a => a.done).length, tot = A.length, km = sumKm(weekRuns(w)), pk = S.plan.weeks[w].km;
+  const qMiss = A.filter(a => a.d.q && !a.done).length, longMiss = A.filter(a => a.d.long && !a.done).length;
+  const rv = (S.chat || []).filter(m => m.date >= addD(S.plan.start, w * 7) && m.date <= addD(S.plan.start, w * 7 + 6)).map(m => +m.vote).filter(x => x > 0);
+  const avgV = rv.length ? rv.reduce((a, b) => a + b, 0) / rv.length : null, kr = pk ? km / pk : 1;
+  let v = nd / tot * 10; if (avgV != null) v = 0.6 * v + 0.4 * avgV;
+  if (kr < 0.6) v -= 2; else if (kr < 0.85) v -= 1;
+  if (qMiss) v -= 1; if (longMiss) v -= 1;
+  if (nd === tot && kr >= 0.95 && (avgV == null || avgV >= 8.5)) v = 10;
+  v = clamp(Math.round(v), 1, 10);
+  const P = a => pick(a, sd), Q = a => pick(a, sd >> 4), K = km.toFixed(1).replace('.', ','), lines = [];
+  if (v >= 9) lines.push(P([`Settimana ${w + 1}: ${nd} attività su ${tot}, ${K} km su ${pk}. ${nd === tot ? "Tutto fatto" : "Quasi tutto"}. Non so cosa dire, e mi dà fastidio.`, `${nd} su ${tot}, ${K} km. Settimana ${nd === tot ? "da manuale" : "quasi da manuale"}. Goditela, perché la prossima è più dura.`, `Settimana chiusa senza sbavature: ${K} km su ${pk}. Mi tocca farti i complimenti. Contento?`]));
+  else if (v >= 7) lines.push(P([`Settimana ${w + 1}: ${nd} su ${tot}, ${K} km su ${pk}. Bene, ma non benissimo. Il "quasi" non vince le gare.`, `${nd} attività su ${tot}. Diciamo sufficiente. Abbondante, va'.`, `${K} km su ${pk}. Si poteva fare di più, ma non facciamo drammi. Per ora.`]));
+  else if (v >= 5) lines.push(P([`Settimana ${w + 1}: ${nd} su ${tot}, ${K} km su ${pk}. Mezza settimana. L'altra metà dov'è finita?`, `${nd} attività su ${tot}. Con questo ritmo il sotto 40 lo vediamo in TV.`, `${K} km su ${pk}. Settimana "così così". Tipo il caffè delle macchinette.`]));
+  else lines.push(P([`Settimana ${w + 1}: ${nd} su ${tot}, ${K} km su ${pk}. Ma che settimana è stata? Una vacanza?`, `${nd} attività su ${tot}. Il piano esiste, sai? È lì, nella pagina Settimana. Dagli un'occhiata ogni tanto.`, `${K} km su ${pk}. Questa settimana non è successo niente. Proprio niente.`]));
+  if (qMiss) lines.push(Q([`E ${qMiss === 1 ? 'la seduta di qualità è saltata' : qMiss + ' sedute di qualità sono saltate'}: proprio quelle che servono. Che tempismo.`, `Qualità saltata. Le ripetute non si fanno da sole, purtroppo.`]));
+  if (longMiss) lines.push(Q([`E il lungo? Non pervenuto.`, `Il lungo saltato. La resistenza non si compra al supermercato.`]));
+  if (avgV != null) lines.push(Q([`Media dei voti delle corse: ${avgV.toFixed(1).replace('.', ',')}.`, `Voti delle corse in media: ${avgV.toFixed(1).replace('.', ',')}. ${avgV >= 8 ? 'Niente male.' : 'Rivedibile.'}`]));
+  const ws = addD(S.plan.start, w * 7);
+  return {key: 'w' + w, w, date: addD(ws, 6), ts: Date.now(), vote: String(v), title: `Settimana ${w + 1} · ${esc(S.plan.weeks[w].phase)}`, sum: `${nd}/${tot} attività · ${K} di ${pk} km`, text: lines.join(' ')};
+}
+function weekCheck() {
+  const t = today(), L = locate(t); if (L.before) return;
+  const cur = L.after ? NW() : L.w;
+  // a fine settimana: la domenica, se le attività del giorno sono chiuse; altrimenti dal lunedì dopo
+  let w = null;
+  const sun = addD(S.plan.start, cur * 7 + 6);
+  if (!L.after && t === sun) { const d = dayInfo(cur, 6); if (d.off || isDone(t) || isSkip(t)) w = cur; }
+  if (w == null && cur > 0) w = cur - 1;
+  if (w == null || w >= NW()) return;
+  S.wseen = S.wseen || {}; S.wchat = S.wchat || [];
+  if (S.wseen['w' + w] || S.wchat.some(m => m.key === 'w' + w)) return;
+  if (!S.wseen.init) { S.wseen.init = 1; if (cur - 1 > w) return; } // niente arretrati al primo avvio
+  const m = weekJudge(w); if (!m) return;
+  S.wseen['w' + w] = 1; S.wchat.push(m); S.wunread = (S.wunread || 0) + 1; save();
+  setWBadge();
+  popBox(`<div class="chead"><span class="cav">🧢</span><div><b>Il Coach</b><div class="small muted">pagella della settimana</div></div></div>${coachBubble(m, -1)}`, '.wchatbtn', 'Pagella della settimana',
+    () => { S.wunread = Math.max(0, (S.wunread || 0) - 1); save(); setWBadge(); });
+}
+function setWBadge() { const ic = $('.wchatbtn'); if (ic) ic.innerHTML = CHAT_ICO + (S.wunread ? `<i class="badge">${S.wunread}</i>` : ''); }
+function wchatBtn() { return `<button class="avatar chatbtn wchatbtn" data-act="detail" data-k="wchat" aria-label="Pagelle delle settimane">${CHAT_ICO}${S.wunread ? `<i class="badge">${S.wunread}</i>` : ''}</button>`; }
+function vWChat() {
+  if (S.wunread) { S.wunread = 0; save(); }
+  const C = S.wchat || [];
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><div class="chead big"><span class="cav">🧢</span><div><h2 style="margin:0">Pagelle della settimana</h2><div class="small muted">a fine settimana il coach dà il voto</div></div></div>`;
+  if (!C.length) return h + `<div class="card"><p class="muted">La prima pagella arriva a fine settimana. Fino ad allora: corri.</p></div>`;
+  return h + `<div class="chat">` + C.map(m => `<div class="cmsg">${coachBubble(m, -1)}</div>`).join('') + `</div>`;
 }
 
 /* ---------------- render ---------------- */
@@ -1794,6 +1854,7 @@ function render() {
     const step = now => { const f = clamp((now - t0) / (ms - 450), 0, 1); cnt.textContent = Math.round(to * f); if (f < 1 && cnt.isConnected) requestAnimationFrame(step); }; cnt.textContent = 0; requestAnimationFrame(step); });
   coachCheck();
   if (TKIND[view.detail]) trendCheck(view.detail);
+  if (view.tab === 'oggi' && !view.detail && !$('.cpop')) weekCheck();
   { const t = today(), pk = plannedKcal(t); if (pk && S.intake[t] !== pk) { S.intake[t] = pk; save(); } }
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());

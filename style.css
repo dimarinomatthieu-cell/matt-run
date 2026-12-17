@@ -361,3 +361,10 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 4px}
 .wkhead .chatbtn{width:34px;height:34px;margin-left:0}
 .movebar{position:sticky;top:6px;z-index:5;display:flex;gap:10px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#3a1027,var(--surface));border:1px solid var(--acc);border-radius:14px;padding:10px 12px;margin:8px 0}
 .lane.moving{outline:2px dashed var(--acc);outline-offset:2px}
+.strbox{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.strrow{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.strrow .si{font-size:20px}
+.strrow .st{flex:1;min-width:0}
+.strrow .st b{font-weight:600;font-size:15px}
+.strrow.ok{border-color:color-mix(in srgb,#4fd18f 55%,transparent);background:rgba(79,209,143,.08)}
+.strrow.ok .small{color:#4fd18f}

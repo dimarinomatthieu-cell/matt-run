@@ -94,7 +94,7 @@ function defaults() {
     runs: [], done: {}, skip: {}, weights: [], well: {}, dayload: {}, daycal: {}, thr: null, thrHist: {},
     icu: {key: '', athlete: '0', name: '', lastSync: 0},
     archive: [],
-    chat: [], judged: null, chatUnread: 0, tchat: {}, tunread: {}, tseen: {}, wchat: [], wseen: {}, wunread: 0, intake: {}, dietAdj: [],
+    fdone: {}, strAuto: {}, chat: [], judged: null, chatUnread: 0, tchat: {}, tunread: {}, tseen: {}, wchat: [], wseen: {}, wunread: 0, intake: {}, dietAdj: [],
     pasti: {
       fixed: [
         {m: 'Colazione', n: 'Banana', q: '1 media (120 g)', p: 1.3, c: 23, f: 0.4},
@@ -163,7 +163,18 @@ const runsOn = date => S.runs.filter(r => r.date === date);
 function weekRuns(w) { const a = addD(S.plan.start, w * 7), b = addD(a, 6); return S.runs.filter(r => r.date >= a && r.date <= b); }
 const sumKm = rs => rs.reduce((a, r) => a + r.km, 0);
 const isSkip = date => !!S.skip[date];
-const isDone = date => !isSkip(date) && !!(S.done[date] || runsOn(date).length);
+const isDone = date => { if (isSkip(date)) return false; if (S.done[date] || runsOn(date).length) return true;
+  const L = locate(date); if (L.before || L.after) return false; const d = dayInfo(L.w, L.i); return d.rest && !d.off && strAllDone(date, d); };
+const strKeys = d => ['fa', 'fb'].filter(k => d[k]);
+const strDone = (date, k) => !!((S.fdone[date] || {})[k] || S.strAuto[date]);
+const strAllDone = (date, d) => strKeys(d).length > 0 && strKeys(d).every(k => strDone(date, k));
+// riquadro della forza: si segna a mano, oppure si spunta da solo se dal Garmin arriva un allenamento di forza quel giorno
+function strBox(date, d) {
+  const ks = strKeys(d); if (!ks.length) return '';
+  return `<div class="strbox">${ks.map(k => { const ok = strDone(date, k), auto = S.strAuto[date] && !(S.fdone[date] || {})[k];
+    return `<div class="strrow ${ok ? 'ok' : ''}"><span class="si">🏋️</span><div class="st"><b>${esc(d[k])}</b>${ok ? `<div class="small">${auto ? 'Riconosciuta dal Garmin: ' + esc(S.strAuto[date]) : 'Fatta'}</div>` : ''}</div>
+      ${auto ? '<span class="chip ok">✓ Garmin</span>' : `<button class="btn sm ${ok ? '' : 'alt'}" data-act="fdone" data-date="${date}" data-k="${k}">${ok ? '✓ Fatta' : 'Fatta'}</button>`}</div>`; }).join('')}</div>`;
+}
 
 const DIETK = ['rest', 'forza', 'facile', 'qual', 'qualForza', 'lungo', 'garaPre', 'garaPost'];
 function macros(d) {
@@ -234,7 +245,7 @@ async function icuSync(manual) {
     // sempre da 10 settimane prima dell'inizio della scheda: prende anche le corse arrivate in ritardo su Intervals.icu
     const o1 = addD(S.plan.start, -70), o2 = addD(today(), -100), oldest = o1 < o2 ? o1 : o2;
     const list = await icuFetch(`/athlete/${icuAth()}/activities?oldest=${oldest}&newest=${addD(today(), 1)}`);
-    let added = 0, thr = null; const dl = {}, dc = {}, actVo2 = {}, thrH = {};
+    let added = 0, thr = null; const dl = {}, dc = {}, actVo2 = {}, thrH = {}, strA = {};
     for (const a of list || []) {
       const av = findVo2(a), avd = String(a.start_date_local || '').slice(0, 10); if (av && avd) actVo2[avd] = av;
       if (/Run/i.test(a.type || '') && avd && (a.threshold_pace || a.lthr) && (!thr || avd >= thr.date)) {
@@ -248,6 +259,7 @@ async function icuSync(manual) {
       const ad = String(a.start_date_local || '').slice(0, 10);
       if (ad && a.icu_training_load) dl[ad] = (dl[ad] || 0) + a.icu_training_load;
       if (ad && a.calories > 0) dc[ad] = (dc[ad] || 0) + a.calories;
+      if (ad && /Weight|Strength|Crossfit|Workout|Hiit|Pilates|Yoga|Training/i.test(a.type || '') && !/Run|Ride|Swim|Walk/i.test(a.type || '')) strA[ad] = a.name || 'allenamento di forza';
       const km = (a.distance || a.icu_distance || 0) / 1000, sec = a.moving_time || a.elapsed_time || 0;
       if (!/Run/i.test(a.type || '') || !(km > 0) || !(sec > 0)) continue;
       const res = addRun({id: 'icu_' + a.id, date: String(a.start_date_local || '').slice(0, 10), km, sec,
@@ -255,7 +267,7 @@ async function icuSync(manual) {
         elev: Math.round(a.total_elevation_gain || 0), race: !!a.race, load: Math.round(a.icu_training_load || 0)});
       if (res === true) added++;
     }
-    S.dayload = dl; S.daycal = dc; if (thr && (thr.pace || thr.hr)) S.thr = thr; S.thrHist = thrH;
+    S.dayload = dl; S.daycal = dc; S.strAuto = strA; if (thr && (thr.pace || thr.hr)) S.thr = thr; S.thrHist = thrH;
     // salute da Garmin (HRV, battiti, sonno, respiro, VO2 Max...)
     try {
       const wl = await icuFetch(`/athlete/${icuAth()}/wellness?oldest=${oldest}&newest=${today()}`);
@@ -705,7 +717,7 @@ function generate({dist, goalSec, race, start, curT10, curKm}) {
 /* ---------------- schermate ---------------- */
 function phaseChip(w) { const ph = S.plan.weeks[w].phase, c = PHCOL[ph] || '--acc';
   return `<span class="chip" style="background:color-mix(in srgb,var(${c}) 18%,transparent);color:var(${c})">${esc(ph)}</span>`; }
-function tags(d) { return (d.q ? '<span class="chip q">Qualità</span>' : '') + (d.fa ? `<span class="chip">${esc(d.fa)}</span>` : '') + (d.fb ? `<span class="chip">${esc(d.fb)}</span>` : ''); }
+function tags(d, noStr) { return (d.q ? '<span class="chip q">Qualità</span>' : '') + (!noStr && d.fa ? `<span class="chip">${esc(d.fa)}</span>` : '') + (!noStr && d.fb ? `<span class="chip">${esc(d.fb)}</span>` : ''); }
 function macroLine(m) { return `<div class="stat"><div><b>${esc(m.p)} g</b><span class="small muted">proteine</span></div><div><b>${esc(m.c)} g</b><span class="small muted">carboidrati</span></div><div><b>${esc(m.f)} g</b><span class="small muted">grassi</span></div></div>${m.note ? `<p class="small muted" style="margin-top:6px">${esc(m.note)}</p>` : ''}`; }
 function header() {
   return `<div class="top"><img src="icons/icon-192.png" alt=""><h1>Matt Run</h1><span class="sp"></span>
@@ -892,9 +904,9 @@ function vOggi() {
     } else {
       const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0), slot = isSkip(t) ? '' : slotBox(t);
       h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${slot ? 2 : n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${slot}${wk}
-        <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d)}${statusChip(t)}
+        <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(t)}${strBox(t, d)}
         ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
-        <div class="row">${statusBtns(t)}</div>
+        ${d.rest ? '' : `<div class="row">${statusBtns(t)}</div>`}
         <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button><button class="btn ghost sm" data-act="mvstart" data-date="${t}">Sposta in un altro giorno</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
     const tom = locate(addD(t, 1));
@@ -931,12 +943,12 @@ function vSett() {
     const mv = view.moving, isSrc = mv === date;
     h += `<div class="lane ${isSrc ? 'moving' : ''} ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}</span></div>
-      <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d)}${statusChip(date)}
+      <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : d.rest ? 'Niente corsa: solo forza' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(date)}${strBox(date, d)}
       ${rs.length ? `<div class="small"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
       ${mv ? (isSrc ? '<span class="small muted">Questo giorno si sposta</span>' : `<button class="btn sm" data-act="mvhere" data-date="${date}">⇄ Metti qui</button>`)
-        : `${d.off ? '' : statusBtns(date, true)}<button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button><button class="btn ghost sm" data-act="mvstart" data-date="${date}">⇄ Sposta</button>`}</div>
+        : `${d.rest ? '' : statusBtns(date, true)}<button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button><button class="btn ghost sm" data-act="mvstart" data-date="${date}">⇄ Sposta</button>`}</div>
     </div>`;
   }
   return h;
@@ -1919,6 +1931,7 @@ document.addEventListener('click', e => {
     case 'mvcancel': view.moving = null; rerender(); break;
     case 'mvtomorrow': { const t = today(), n = addD(t, 1);
       if (confirm(`Scambiare oggi (${dayLabel(t)}) con domani (${dayLabel(n)})?`)) { swapDates(t, n); rerender(); } break; }
+    case 'fdone': { const f = S.fdone[b.dataset.date] = S.fdone[b.dataset.date] || {}; f[b.dataset.k] = !f[b.dataset.k]; save(); rerender(); break; }
     case 'eday': dlgDay(+b.dataset.w, +b.dataset.i); break;
     case 'eweek': dlgWeek(+b.dataset.w); break;
     case 'sync': icuSync(true); break;

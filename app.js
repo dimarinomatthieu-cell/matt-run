@@ -115,6 +115,10 @@ function defaults() {
 /* ---------------- stato ---------------- */
 const LS = 'matt-run-v2';
 let S = load();
+// copia di sicurezza della chiave Intervals.icu: se lo stato principale si azzera, il collegamento resta
+try { const k = JSON.parse(localStorage.getItem('matt-run-icu') || 'null'); if (k && k.key && !S.icu.key) S.icu = {...S.icu, ...k}; } catch (e) {}
+// chiede a Chrome di non cancellare mai i dati dell'app quando il telefono è a corto di spazio
+if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
 (S.pasti.fixed || []).forEach(x => { if (/prodotto da definire/.test(x.n)) Object.assign(x, {n: ISO_DRINK, q: '40 g in 500 ml', p: 0, c: 36.8, f: 0}); });
 if (S.pasti.fixed && !S.pasti.fixed.some(x => x.long)) S.pasti.fixed.push({m: 'Durante il lungo', n: 'Isotonic Energy Plus (Lee-Sport) · 187 kcal, 375 mg sodio', q: '50 g in borraccia', p: 0, c: 46, f: 0, run: true, long: true});
 const view = {tab: 'oggi', wk: null, prefill: null, edit: null, gen: null, syncing: false};
@@ -133,7 +137,7 @@ function load() {
   } catch (e) {}
   return d;
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('Memoria piena: esporta un backup'); } }
+function save() { try { localStorage.setItem(LS, JSON.stringify(S)); if (S.icu.key) localStorage.setItem('matt-run-icu', JSON.stringify(S.icu)); else localStorage.removeItem('matt-run-icu'); } catch (e) { toast('Memoria piena: esporta un backup'); } }
 
 function toast(msg, ms = 2800) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms); }
 

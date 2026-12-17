@@ -1,5 +1,5 @@
 /* Service worker: l'app si apre anche offline, ma quando c'è rete prende sempre la versione più nuova. */
-const CACHE = 'matt-run-v66';
+const CACHE = 'matt-run-v67';
 const SHELL = [
   './', './index.html', './app.js', './style.css', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',

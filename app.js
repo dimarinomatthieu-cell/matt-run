@@ -795,7 +795,7 @@ function vDay(date) {
       <p class="small muted" style="margin-top:8px">Carichi della fase «${esc(W.phase)}» (colonna «${esc(T.head[F.col] || '')}»). Peso giusto: 2 ripetizioni di riserva all'ultima serie.</p></div>`;
   }
   const rsd = runsOn(date);
-  if (rsd.length) h += `<div class="card"><h3>Corse fatte</h3>${rsd.map(r => `<div class="run tap" data-act="detail" data-k="act:${esc(r.id)}"><div><b>${r.km.toFixed(2)} km · ${pace(r.sec, r.km)}/km</b><div class="small muted">${dur(r.sec)}${r.hr ? ' · ' + r.hr + ' bpm' : ''}${r.src === 'icu' ? ' · Garmin' : ''}</div></div><div class="p acc">Grafico ›</div></div>`).join('')}</div>`;
+  if (rsd.length) h += `<div class="card"><h3>Corse fatte</h3>${rsd.map(r => `<div class="run tap" data-act="detail" data-k="act:${esc(r.id)}"><div><b>${r.km.toFixed(2)} km · ${pace(r.sec, r.km)}/km</b><div class="small muted">${dur(r.sec)}${r.hr ? ' · ' + r.hr + ' bpm' : ''}${r.src === 'icu' ? ' · Garmin' : ''}</div></div><div class="p acc">›</div></div>`).join('')}</div>`;
   h += `<div class="card"><div class="row" style="margin-top:0">${statusBtns(date)}<button class="btn ghost" data-act="eday" data-w="${L.w}" data-i="${L.i}">Modifica</button></div></div>`;
   return h;
 }
@@ -908,7 +908,7 @@ function vOggi() {
       const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0), slot = isSkip(t) ? '' : slotBox(t);
       h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${slot ? 2 : n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${slot}${wk}
         <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(t)}${strBox(t, d)}
-        ${rs.map(r => `<div class="small runlink" data-act="detail" data-k="act:${esc(r.id)}" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''} <span class="acc">Grafico ›</span></div>`).join('')}
+        ${rs.map(r => `<div class="small runlink" data-act="detail" data-k="act:${esc(r.id)}" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
         ${d.rest ? '' : `<div class="row">${statusBtns(t)}</div>`}
         <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
@@ -945,7 +945,7 @@ function vSett() {
     h += `<div data-date="${date}" class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}<span class="draghandle" aria-label="Trascina per spostare">⠿</span></span></div>
       <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : d.rest ? 'Niente corsa: solo forza' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(date)}${strBox(date, d)}
-      ${rs.length ? `<div class="small runlink" data-act="detail" data-k="act:${esc(rs[rs.length - 1].id)}"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''} <span class="acc">Grafico ›</span></div>` : ''}
+      ${rs.length ? `<div class="small runlink" data-act="detail" data-k="act:${esc(rs[rs.length - 1].id)}"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
       ${d.rest ? '' : statusBtns(date, true)}<button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button></div>

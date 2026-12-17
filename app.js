@@ -794,6 +794,8 @@ function vDay(date) {
       <div class="ex">${T.rows.map(r => `<div class="exr"><div><b>${esc(r[0])}</b><div class="small muted">${esc(F.light ? String(r[1]).replace(/^3 /, '2 ') : r[1])}</div></div><span class="sp">${esc(r[F.col] ?? '')}</span></div>`).join('')}</div>
       <p class="small muted" style="margin-top:8px">Carichi della fase «${esc(W.phase)}» (colonna «${esc(T.head[F.col] || '')}»). Peso giusto: 2 ripetizioni di riserva all'ultima serie.</p></div>`;
   }
+  const rsd = runsOn(date);
+  if (rsd.length) h += `<div class="card"><h3>Corse fatte</h3>${rsd.map(r => `<div class="run tap" data-act="detail" data-k="act:${esc(r.id)}"><div><b>${r.km.toFixed(2)} km · ${pace(r.sec, r.km)}/km</b><div class="small muted">${dur(r.sec)}${r.hr ? ' · ' + r.hr + ' bpm' : ''}${r.src === 'icu' ? ' · Garmin' : ''}</div></div><div class="p acc">Grafico ›</div></div>`).join('')}</div>`;
   h += `<div class="card"><div class="row" style="margin-top:0">${statusBtns(date)}<button class="btn ghost" data-act="eday" data-w="${L.w}" data-i="${L.i}">Modifica</button></div></div>`;
   return h;
 }
@@ -813,6 +815,7 @@ function vDetail(k) {
   if (k === 'kcal') return vKcal();
   if (k === 'pasti') return vPasti();
   if (k === 'chat') return vChat();
+  if (k.startsWith('act:')) return vAct(k.slice(4));
   if (k === 'wchat') return vWChat();
   if (k.startsWith('tchat:')) return vTChat(k.slice(6));
   const D = lastDays(91);
@@ -905,7 +908,7 @@ function vOggi() {
       const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0), slot = isSkip(t) ? '' : slotBox(t);
       h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${slot ? 2 : n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${slot}${wk}
         <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(t)}${strBox(t, d)}
-        ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
+        ${rs.map(r => `<div class="small runlink" data-act="detail" data-k="act:${esc(r.id)}" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''} <span class="acc">Grafico ›</span></div>`).join('')}
         ${d.rest ? '' : `<div class="row">${statusBtns(t)}</div>`}
         <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button><button class="btn ghost sm" data-act="mvstart" data-date="${t}">Sposta in un altro giorno</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
@@ -944,7 +947,7 @@ function vSett() {
     h += `<div class="lane ${isSrc ? 'moving' : ''} ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}</span></div>
       <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : d.rest ? 'Niente corsa: solo forza' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(date)}${strBox(date, d)}
-      ${rs.length ? `<div class="small"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
+      ${rs.length ? `<div class="small runlink" data-act="detail" data-k="act:${esc(rs[rs.length - 1].id)}"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''} <span class="acc">Grafico ›</span></div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
       ${mv ? (isSrc ? '<span class="small muted">Questo giorno si sposta</span>' : `<button class="btn sm" data-act="mvhere" data-date="${date}">⇄ Metti qui</button>`)
@@ -1871,6 +1874,102 @@ function vWChat() {
   return h + `<div class="chat">` + C.map(m => `<div class="cmsg">${coachBubble(m, -1)}</div>`).join('') + `</div>`;
 }
 
+
+/* ---------------- dettaglio di una corsa: grafico battiti e passo (stile Garmin) ---------------- */
+const STRK = 'matt-run-streams', actMem = {};
+function actCacheGet(id) { if (actMem[id]) return actMem[id]; try { const c = JSON.parse(localStorage.getItem(STRK) || '{}'); return c[id] ? (actMem[id] = c[id]) : null; } catch (e) { return null; } }
+function actCachePut(id, v) { actMem[id] = v; try { const c = JSON.parse(localStorage.getItem(STRK) || '{}'); c[id] = v; const ks = Object.keys(c).sort((a, b) => (c[a].at || 0) - (c[b].at || 0)); while (ks.length > 15) delete c[ks.shift()]; localStorage.setItem(STRK, JSON.stringify(c)); } catch (e) {} }
+// scarica da Intervals.icu tempo, distanza, velocità e battiti, ridotti a un punto ogni ~5 secondi
+async function actLoad(r) {
+  const id = String(r.id).replace(/^icu_/, '');
+  const js = await icuFetch(`/activity/${encodeURIComponent(id)}/streams.json?types=time,distance,velocity_smooth,heartrate`);
+  const g = t => ((js || []).find(x => x && x.type === t) || {}).data || [];
+  const T = g('time'), Dm = g('distance'), V = g('velocity_smooth'), H = g('heartrate');
+  if (!T.length) throw new Error('Nessun dato dettagliato per questa corsa');
+  const step = Math.max(1, Math.round(T.length / 700)), o = {t: [], d: [], p: [], h: [], at: Date.now()};
+  for (let i = 0; i < T.length; i += step) {
+    const j = Math.min(T.length, i + step); let v = 0, n = 0, hh = 0, nh = 0;
+    for (let k = i; k < j; k++) { if (V[k] != null) { v += V[k]; n++; } if (H[k] > 0) { hh += H[k]; nh++; } }
+    v = n ? v / n : 0;
+    o.t.push(T[i]); o.d.push(Math.round(Dm[i] || 0)); o.p.push(v > 0.5 ? Math.round(1000 / v) : null); o.h.push(nh ? Math.round(hh / nh) : null);
+  }
+  return o;
+}
+function vAct(id) {
+  const r = S.runs.find(x => x.id === id);
+  if (!r) { view.detail = null; return vOggi(); }
+  let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>${esc(r.note || 'Corsa')}</h2><p class="small muted">${fmtLong(r.date)}${r.src === 'icu' ? ' · Garmin' : ''}</p>
+    <div class="tiles acttiles"><div class="tile"><div class="small muted">Distanza</div><b>${r.km.toFixed(2).replace('.', ',')}</b><div class="small muted">km</div></div>
+    <div class="tile"><div class="small muted">Tempo</div><b>${dur(r.sec)}</b><div class="small muted">h:m:s</div></div>
+    <div class="tile"><div class="small muted">Passo medio</div><b>${pace(r.sec, r.km)}</b><div class="small muted">/km</div></div>
+    <div class="tile"><div class="small muted">FC media</div><b>${r.hr || '–'}</b><div class="small muted">bpm</div></div></div>`;
+  if (r.src !== 'icu') return h + `<div class="card"><p class="muted small">Il grafico c'è solo per le corse arrivate dal Garmin.</p></div>`;
+  const A = actCacheGet(id);
+  if (!A) {
+    if (!syncOn()) return h + `<div class="card"><p class="muted small">Collega Intervals.icu in Impostazioni per vedere il grafico.</p></div>`;
+    if (!actLoad.busy) { actLoad.busy = id; actLoad(r).then(o => { actCachePut(id, o); }).catch(e => { actLoad.err = {id, m: e.message}; }).finally(() => { actLoad.busy = null; if (view.detail === 'act:' + id) rerender(); }); }
+    const err = actLoad.err && actLoad.err.id === id ? actLoad.err.m : '';
+    return h + `<div class="card"><p class="small ${err ? '' : 'muted'}">${err ? esc(err) + ' <button class="btn ghost sm" data-act="actretry">Riprova</button>' : 'Scarico il grafico dal Garmin…'}</p></div>`;
+  }
+  const ax = view.actx || 't';
+  h += `<div class="card actcard"><div class="mh"><h3>Frequenza cardiaca &amp; passo</h3></div>
+    <div class="seg"><button data-act="actx" data-k="t" ${ax === 't' ? 'aria-pressed="true"' : ''}>Tempo</button><button data-act="actx" data-k="d" ${ax === 'd' ? 'aria-pressed="true"' : ''}>Distanza</button></div>
+    <div id="actchart" data-id="${esc(id)}">${actSvg(A, ax)}<div class="atip" hidden></div></div>
+    <div class="legend"><span><i style="background:#b3262b"></i>battiti (bpm)</span><span><i style="background:#5aa8ff"></i>passo /km (in alto = più veloce)</span></div>
+    <p class="small muted">Tocca o trascina il dito sul grafico per vedere battiti e passo in ogni momento.</p></div>`;
+  // parziali per km
+  const sp = []; let k = 1, i0 = 0;
+  for (let i = 0; i < A.t.length; i++) if (A.d[i] >= k * 1000 || i === A.t.length - 1) {
+    const dd = (A.d[i] - A.d[i0]) / 1000, tt = A.t[i] - A.t[i0]; if (dd > 0.2) { const hs = A.h.slice(i0, i + 1).filter(x => x); sp.push({k: dd < 0.95 ? (A.d[i] / 1000).toFixed(2).replace('.', ',') : k, p: tt / dd, h: hs.length ? Math.round(mean(hs)) : null}); }
+    i0 = i; k = Math.floor(A.d[i] / 1000) + 1; }
+  if (sp.length) { const best = Math.min(...sp.map(x => x.p));
+    h += `<div class="card"><h3>Parziali al km</h3><div class="splits">${sp.map(x => `<div class="spr"><span>${x.k}</span><div class="spb"><i style="width:${Math.max(8, best / x.p * 100)}%"></i></div><b>${fp(x.p)}</b><em>${x.h || '–'} bpm</em></div>`).join('')}</div></div>`; }
+  return h;
+}
+// grafico unico come il Garmin: battiti in area rossa (asse a sinistra), passo in linea azzurra (asse a destra, in alto = più veloce)
+const ACTG = {W: 360, H: 200, L: 30, R: 34, T: 10, B: 22};
+function actScale(A, ax) {
+  const X = ax === 'd' ? A.d.map(x => x / 1000) : A.t, x0 = X[0], x1 = X[X.length - 1] || 1, G = ACTG;
+  const hs = A.h.filter(x => x), hMin = hs.length ? Math.floor(Math.min(...hs) / 10) * 10 - 10 : 100, hMax = hs.length ? Math.ceil(Math.max(...hs) / 10) * 10 + 5 : 200;
+  const ps = A.p.filter(x => x).sort((a, b) => a - b), pFast = ps.length ? Math.max(120, ps[Math.floor(ps.length * 0.02)] - 15) : 180, pSlow = ps.length ? Math.min(720, ps[Math.floor(ps.length * 0.97)] + 30) : 480;
+  return {X, x: v => G.L + (v - x0) / (x1 - x0 || 1) * (G.W - G.L - G.R), yh: v => G.T + (1 - (v - hMin) / (hMax - hMin)) * (G.H - G.T - G.B), yp: v => G.T + (clamp(v, pFast, pSlow) - pFast) / (pSlow - pFast) * (G.H - G.T - G.B), hMin, hMax, pFast, pSlow, x0, x1};
+}
+function actSvg(A, ax) {
+  const G = ACTG, s = actScale(A, ax), base = G.H - G.B;
+  let hp = '', pp = '', first = true;
+  A.t.forEach((_, i) => { if (A.h[i]) hp += (hp ? 'L' : `M${s.x(s.X[i]).toFixed(1)},${base}L`) + s.x(s.X[i]).toFixed(1) + ',' + s.yh(A.h[i]).toFixed(1); });
+  const lastH = A.h.map((v, i) => v ? i : -1).filter(i => i >= 0).pop();
+  if (hp) hp += `L${s.x(s.X[lastH]).toFixed(1)},${base}Z`;
+  A.t.forEach((_, i) => { const v = A.p[i] == null ? s.pSlow : A.p[i]; pp += (first ? 'M' : 'L') + s.x(s.X[i]).toFixed(1) + ',' + s.yp(v).toFixed(1); first = false; });
+  const yl = [], n = 5; for (let k = 0; k <= n; k++) { const f = k / n, y = G.T + f * (base - G.T);
+    yl.push(`<line x1="${G.L}" x2="${G.W - G.R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width=".5"/><text x="${G.L - 4}" y="${y + 3}" text-anchor="end" font-size="8" fill="var(--muted)">${Math.round(s.hMax - f * (s.hMax - s.hMin))}</text><text x="${G.W - G.R + 4}" y="${y + 3}" font-size="8" fill="#5aa8ff">${fp(s.pFast + f * (s.pSlow - s.pFast))}</text>`); }
+  const xl = []; for (let k = 0; k <= 4; k++) { const v = s.x0 + k / 4 * (s.x1 - s.x0); xl.push(`<text x="${s.x(v)}" y="${G.H - 6}" text-anchor="middle" font-size="8" fill="var(--muted)">${ax === 'd' ? v.toFixed(1).replace('.', ',') + ' km' : dur(v)}</text>`); }
+  return `<svg viewBox="0 0 ${G.W} ${G.H}" width="100%" class="actsvg" role="img" aria-label="Battiti e passo della corsa">${yl.join('')}${xl.join('')}
+    <path d="${hp}" fill="url(#hrg)" stroke="#d23a3f" stroke-width=".6"/><defs><linearGradient id="hrg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b3262b" stop-opacity=".85"/><stop offset="1" stop-color="#6e1518" stop-opacity=".85"/></linearGradient></defs>
+    <path d="${pp}" fill="none" stroke="#5aa8ff" stroke-width="1.2" stroke-linejoin="round"/>
+    <g class="acur" style="display:none"><line y1="${G.T}" y2="${base}" stroke="#fff" stroke-width="1"/><circle r="3" fill="#fff" class="ch"/><circle r="3" fill="#fff" class="cp"/></g>
+    <rect x="${G.L}" y="0" width="${G.W - G.L - G.R}" height="${G.H}" fill="transparent" class="ahit"/></svg>`;
+}
+function actChartInit(box) {
+  const A = actCacheGet(box.dataset.id); if (!A) return;
+  const ax = view.actx || 't', s = actScale(A, ax), svg = box.querySelector('svg'), cur = svg.querySelector('.acur'), tip = box.querySelector('.atip');
+  const show = ev => {
+    const rc = svg.getBoundingClientRect(), px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rc.left, vx = px / rc.width * ACTG.W;
+    let bi = 0, bd = 1e9; s.X.forEach((v, i) => { const dd = Math.abs(s.x(v) - vx); if (dd < bd) { bd = dd; bi = i; } });
+    const X = s.x(s.X[bi]), hv = A.h[bi], pv = A.p[bi];
+    cur.style.display = ''; cur.querySelector('line').setAttribute('x1', X); cur.querySelector('line').setAttribute('x2', X);
+    const ch = cur.querySelector('.ch'), cp = cur.querySelector('.cp');
+    ch.setAttribute('cx', X); ch.setAttribute('cy', hv ? s.yh(hv) : -10); cp.setAttribute('cx', X); cp.setAttribute('cy', pv ? s.yp(pv) : -10);
+    tip.hidden = false;
+    tip.innerHTML = `<div class="small muted">${dur(A.t[bi])} · ${(A.d[bi] / 1000).toFixed(2).replace('.', ',')} km</div><div class="atr"><span><i style="background:#e0443f"></i><b>${hv || '–'}</b> bpm<small>Frequenza cardiaca</small></span><span><i style="background:#5aa8ff"></i><b>${pv && pv < 900 ? fp(pv) : '–'}</b> /km<small>Passo</small></span></div>`;
+    const left = clamp(X / ACTG.W * rc.width - tip.offsetWidth / 2, 0, rc.width - tip.offsetWidth); tip.style.left = left + 'px';
+    if (ev.cancelable && ev.touches) ev.preventDefault();
+  };
+  const hit = svg.querySelector('.ahit');
+  hit.addEventListener('pointerdown', show); hit.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') show(e); });
+  hit.addEventListener('touchmove', show, {passive: false}); hit.addEventListener('touchstart', show, {passive: false});
+}
+
 /* ---------------- render ---------------- */
 const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['dieta', '🥗 Dieta'], ['altro', 'Impostazioni']];
 function render() {
@@ -1885,6 +1984,7 @@ function render() {
   if (TKIND[view.detail]) trendCheck(view.detail);
   if (view.tab === 'oggi' && !view.detail && !$('.cpop')) weekCheck();
   { const t = today(), pk = plannedKcal(t); if (pk && S.intake[t] !== pk) { S.intake[t] = pk; save(); } }
+  const ac = $('#actchart'); if (ac) actChartInit(ac);
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());
     if (r.err) toast(r.err); else { toast(`Importate ${r.added} corse. Già presenti: ${r.dup}. Saltate: ${r.skip}.`); render.force = true; render(); } };
@@ -1932,6 +2032,8 @@ document.addEventListener('click', e => {
     case 'mvtomorrow': { const t = today(), n = addD(t, 1);
       if (confirm(`Scambiare oggi (${dayLabel(t)}) con domani (${dayLabel(n)})?`)) { swapDates(t, n); rerender(); } break; }
     case 'fdone': { const f = S.fdone[b.dataset.date] = S.fdone[b.dataset.date] || {}; f[b.dataset.k] = !f[b.dataset.k]; save(); rerender(); break; }
+    case 'actx': view.actx = b.dataset.k; rerender(); break;
+    case 'actretry': actLoad.err = null; rerender(); break;
     case 'eday': dlgDay(+b.dataset.w, +b.dataset.i); break;
     case 'eweek': dlgWeek(+b.dataset.w); break;
     case 'sync': icuSync(true); break;

@@ -887,13 +887,15 @@ function vOggi() {
     const wk = `<div class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(S.plan.weeks[L.w].phase)}${S.plan.weeks[L.w].deload ? ' · scarico' : ''}</div>`;
     if (d.off) {
       h += `<div class="card restday"><div class="dayico">${dayIcons(d)}</div>${wk}<div class="session">Giorno di riposo</div>
-        <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p></div>`;
+        <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p>
+        <div class="row"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button><button class="btn ghost sm" data-act="mvstart" data-date="${t}">Sposta in un altro giorno</button></div></div>`;
     } else {
       const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0), slot = isSkip(t) ? '' : slotBox(t);
       h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${slot ? 2 : n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${slot}${wk}
         <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d)}${statusChip(t)}
         ${rs.map(r => `<div class="small" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
-        <div class="row">${statusBtns(t)}</div><div class="more">Tocca per i dettagli ›</div></div>`;
+        <div class="row">${statusBtns(t)}</div>
+        <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button><button class="btn ghost sm" data-act="mvstart" data-date="${t}">Sposta in un altro giorno</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
@@ -905,6 +907,15 @@ function vOggi() {
   return h;
 }
 
+// sposta un allenamento: scambia le sedute di due giorni della scheda
+function swapDates(a, b) {
+  const A = locate(a), B = locate(b);
+  if (A.before || A.after || B.before || B.after || a === b) return false;
+  const da = S.plan.weeks[A.w].days, db = S.plan.weeks[B.w].days;
+  [da[A.i], db[B.i]] = [db[B.i], da[A.i]]; save();
+  toast(`Scambiati: ${DAYL[A.i]} ${fmtD(a)} ⇄ ${DAYL[B.i]} ${fmtD(b)}`, 3500); return true;
+}
+const dayLabel = date => { const L = locate(date); if (L.before || L.after) return ''; const d = dayInfo(L.w, L.i); return d.off ? 'Riposo' : d.rest ? 'Forza' : d.t; };
 function vSett() {
   const w = view.wk ?? currentWeek(), t = today(), W = S.plan.weeks[w];
   const k = sumKm(weekRuns(w));
@@ -912,18 +923,20 @@ function vSett() {
     <div style="text-align:center"><h2 style="margin:0">Settimana ${w + 1}</h2><div class="small muted">${fmtD(addD(S.plan.start, w * 7))} - ${fmtD(addD(S.plan.start, w * 7 + 6))}</div></div>
     <button data-act="wk" data-n="1" aria-label="Settimana successiva" ${w === NW() - 1 ? 'disabled' : ''}>›</button></div>`;
   h += `<div>${phaseChip(w)}${W.deload ? '<span class="chip">Scarico</span>' : ''}</div>`;
+  if (view.moving) h += `<div class="movebar"><div><b>Sposta ${DAYL[locate(view.moving).i]} ${fmtD(view.moving)}</b><div class="small">${esc(dayLabel(view.moving))}</div><div class="small muted">Tocca «Metti qui» sul giorno con cui scambiarlo (anche in un'altra settimana).</div></div><button class="btn ghost sm" data-act="mvcancel">Annulla</button></div>`;
   h += `<div class="card" style="margin-top:6px"><div class="bar"><i style="width:${Math.min(100, k / W.km * 100)}%"></i></div><div class="small muted">${k.toFixed(1)} km fatti su circa ${W.km} previsti</div></div>`;
   for (let i = 0; i < 7; i++) {
     const date = addD(S.plan.start, w * 7 + i), d = dayInfo(w, i), rs = runsOn(date), done = isDone(date);
     const slot = date >= t && !isSkip(date) ? slotBox(date) : '';
-    h += `<div class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
+    const mv = view.moving, isSrc = mv === date;
+    h += `<div class="lane ${isSrc ? 'moving' : ''} ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}</span></div>
       <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d)}${statusChip(date)}
       ${rs.length ? `<div class="small"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
-      ${d.off ? '' : statusBtns(date, true)}
-      <button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button></div>
+      ${mv ? (isSrc ? '<span class="small muted">Questo giorno si sposta</span>' : `<button class="btn sm" data-act="mvhere" data-date="${date}">⇄ Metti qui</button>`)
+        : `${d.off ? '' : statusBtns(date, true)}<button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button><button class="btn ghost sm" data-act="mvstart" data-date="${date}">⇄ Sposta</button>`}</div>
     </div>`;
   }
   return h;
@@ -1874,7 +1887,7 @@ function rerender() { render.force = true; render(); }
 
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]');
-  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.edit = null; view.pkind = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
+  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.edit = null; view.pkind = null; view.moving = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
   const b = e.target.closest('#main [data-act]'); if (!b) return;
   const act = b.dataset.act;
   switch (act) {
@@ -1900,6 +1913,12 @@ document.addEventListener('click', e => {
     case 'done': setStatus(b.dataset.date, 'done'); break;
     case 'skip': setStatus(b.dataset.date, 'skip'); break;
     case 'log': view.prefill = {date: b.dataset.date}; view.tab = 'corse'; rerender(); setTimeout(() => $('#form')?.scrollIntoView({behavior: 'smooth'}), 50); break;
+    case 'mvstart': view.moving = b.dataset.date; { const L = locate(b.dataset.date); if (!L.before && !L.after) view.wk = L.w; }
+      if (view.tab !== 'sett' || view.detail) { view.detail = null; view.tab = 'sett'; pushNav(); } rerender(); scrollTo(0, 0); break;
+    case 'mvhere': { const a = view.moving; view.moving = null; swapDates(a, b.dataset.date); rerender(); break; }
+    case 'mvcancel': view.moving = null; rerender(); break;
+    case 'mvtomorrow': { const t = today(), n = addD(t, 1);
+      if (confirm(`Scambiare oggi (${dayLabel(t)}) con domani (${dayLabel(n)})?`)) { swapDates(t, n); rerender(); } break; }
     case 'eday': dlgDay(+b.dataset.w, +b.dataset.i); break;
     case 'eweek': dlgWeek(+b.dataset.w); break;
     case 'sync': icuSync(true); break;

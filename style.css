@@ -359,3 +359,5 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 4px}
 .wkhead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .wkhead h3{margin:0;flex:1}
 .wkhead .chatbtn{width:34px;height:34px;margin-left:0}
+.movebar{position:sticky;top:6px;z-index:5;display:flex;gap:10px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#3a1027,var(--surface));border:1px solid var(--acc);border-radius:14px;padding:10px 12px;margin:8px 0}
+.lane.moving{outline:2px dashed var(--acc);outline-offset:2px}

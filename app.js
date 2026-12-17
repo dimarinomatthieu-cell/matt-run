@@ -1415,7 +1415,7 @@ function vKcal(tab) {
   h += `<div class="card"><h3>Calorie di oggi</h3><div class="kcalrow"${tab ? ' data-act="ktoggle"' : ''}>${kcalRing(K, 140)}<div class="kleg">
     <div><i style="background:#4f8cff"></i><span>Basali</span><b>${K.bmr != null ? K.bmr.toLocaleString('it-IT') : '–'}</b></div>
     <div><i style="background:#ff4d5e"></i><span>Movimento</span><b>${K.act.toLocaleString('it-IT')}</b></div>
-    <div class="small muted">${K.actv ? 'Attività ' + K.actv + ' kcal' : 'Nessuna attività'}${K.steps ? ' · ' + K.steps.toLocaleString('it-IT') + ' passi' : ''}</div>${tab ? `<div class="small" style="color:var(--acc)">${view.kshow ? 'Nascondi il grafico ▴' : 'Grafico degli ultimi 3 mesi ▾'}</div>` : ''}</div></div>${tab ? weightToday() : ''}</div>`;
+    <div class="small muted">${K.actv ? 'Attività ' + K.actv + ' kcal' : 'Nessuna attività'}${K.steps ? ' · ' + K.steps.toLocaleString('it-IT') + ' passi' : ''}</div>${K.bmr == null ? `<button class="btn sm" data-act="detail" data-k="prof" style="margin-top:6px">Completa il profilo</button><div class="small muted">Per le basali servono peso, altezza e data di nascita.</div>` : ''}${tab ? `<div class="small" style="color:var(--acc)">${view.kshow ? 'Nascondi il grafico ▴' : 'Grafico degli ultimi 3 mesi ▾'}</div>` : ''}</div></div>${tab ? weightToday() : ''}</div>`;
   P.today = h; h = '';
   // peso
   const man = Object.fromEntries(S.weights.map(w => [w.date, w.kg])), wv2 = D.map(d => man[d] ?? (S.well[d] && S.well[d].weight) ?? null), wl = wv2.filter(x => x);

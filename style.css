@@ -359,7 +359,7 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 4px}
 .wkhead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .wkhead h3{margin:0;flex:1}
 .wkhead .chatbtn{width:34px;height:34px;margin-left:0}
-.movebar{position:sticky;top:6px;z-index:5;display:flex;gap:10px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#3a1027,var(--surface));border:1px solid var(--acc);border-radius:14px;padding:10px 12px;margin:8px 0}
+.movebar-old{position:sticky;top:6px;z-index:5;display:flex;gap:10px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#3a1027,var(--surface));border:1px solid var(--acc);border-radius:14px;padding:10px 12px;margin:8px 0}
 .lane.moving{outline:2px dashed var(--acc);outline-offset:2px}
 .strbox{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .strrow{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
@@ -387,3 +387,20 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 4px}
 .spb i{display:block;height:100%;background:#5aa8ff;border-radius:5px}
 .spr b{font:700 16px var(--disp);text-align:right}
 .spr em{font-style:normal;color:#e0443f;font-size:13px;text-align:right}
+.reps{margin-top:8px;font-size:14px}
+.rph,.rpr{display:grid;grid-template-columns:26px 1fr 58px 44px 46px 34px;gap:6px;align-items:center;padding:8px 6px}
+.rph{color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
+.rph span:nth-child(n+3),.rpr span:nth-child(n+3),.rpr b,.rpr em{text-align:right}
+.rpr{border-radius:8px}
+.rpr:nth-child(odd){background:rgba(255,255,255,.035)}
+.rpr.work span:nth-child(2){color:var(--acc);font-weight:600}
+.rpr.rec{color:var(--muted)}
+.rpr b{font:700 15px var(--disp)}
+.rpr em{font-style:normal;color:#e0443f}
+
+.draghandle{display:inline-block;margin-left:10px;padding:2px 6px;font-size:18px;line-height:1;color:var(--muted);touch-action:none;cursor:grab;vertical-align:middle}
+.lane{transition:box-shadow .15s}
+.lane.dragging{position:relative;z-index:20;transition:none;box-shadow:0 14px 34px rgb(0 0 0/.6);outline:2px solid var(--acc);opacity:.95}
+.lane.droptgt{outline:2px dashed var(--acc);outline-offset:2px}
+body.dragmode{user-select:none;-webkit-user-select:none}
+.lane{-webkit-touch-callout:none}

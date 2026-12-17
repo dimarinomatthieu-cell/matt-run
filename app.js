@@ -903,14 +903,14 @@ function vOggi() {
     if (d.off) {
       h += `<div class="card restday"><div class="dayico">${dayIcons(d)}</div>${wk}<div class="session">Giorno di riposo</div>
         <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p>
-        <div class="row"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button><button class="btn ghost sm" data-act="mvstart" data-date="${t}">Sposta in un altro giorno</button></div></div>`;
+        <div class="row"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button></div></div>`;
     } else {
       const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0), slot = isSkip(t) ? '' : slotBox(t);
       h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${slot ? 2 : n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${slot}${wk}
         <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(t)}${strBox(t, d)}
         ${rs.map(r => `<div class="small runlink" data-act="detail" data-k="act:${esc(r.id)}" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''} <span class="acc">Grafico ›</span></div>`).join('')}
         ${d.rest ? '' : `<div class="row">${statusBtns(t)}</div>`}
-        <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button><button class="btn ghost sm" data-act="mvstart" data-date="${t}">Sposta in un altro giorno</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
+        <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
@@ -938,23 +938,20 @@ function vSett() {
     <div style="text-align:center"><h2 style="margin:0">Settimana ${w + 1}</h2><div class="small muted">${fmtD(addD(S.plan.start, w * 7))} - ${fmtD(addD(S.plan.start, w * 7 + 6))}</div></div>
     <button data-act="wk" data-n="1" aria-label="Settimana successiva" ${w === NW() - 1 ? 'disabled' : ''}>›</button></div>`;
   h += `<div>${phaseChip(w)}${W.deload ? '<span class="chip">Scarico</span>' : ''}</div>`;
-  if (view.moving) h += `<div class="movebar"><div><b>Sposta ${DAYL[locate(view.moving).i]} ${fmtD(view.moving)}</b><div class="small">${esc(dayLabel(view.moving))}</div><div class="small muted">Tocca «Metti qui» sul giorno con cui scambiarlo (anche in un'altra settimana).</div></div><button class="btn ghost sm" data-act="mvcancel">Annulla</button></div>`;
   h += `<div class="card" style="margin-top:6px"><div class="bar"><i style="width:${Math.min(100, k / W.km * 100)}%"></i></div><div class="small muted">${k.toFixed(1)} km fatti su circa ${W.km} previsti</div></div>`;
   for (let i = 0; i < 7; i++) {
     const date = addD(S.plan.start, w * 7 + i), d = dayInfo(w, i), rs = runsOn(date), done = isDone(date);
     const slot = date >= t && !isSkip(date) ? slotBox(date) : '';
-    const mv = view.moving, isSrc = mv === date;
-    h += `<div class="lane ${isSrc ? 'moving' : ''} ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
-      <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}</span></div>
+    h += `<div data-date="${date}" class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
+      <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}<span class="draghandle" aria-label="Trascina per spostare">⠿</span></span></div>
       <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : d.rest ? 'Niente corsa: solo forza' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(date)}${strBox(date, d)}
       ${rs.length ? `<div class="small runlink" data-act="detail" data-k="act:${esc(rs[rs.length - 1].id)}"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''} <span class="acc">Grafico ›</span></div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
-      ${mv ? (isSrc ? '<span class="small muted">Questo giorno si sposta</span>' : `<button class="btn sm" data-act="mvhere" data-date="${date}">⇄ Metti qui</button>`)
-        : `${d.rest ? '' : statusBtns(date, true)}<button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button><button class="btn ghost sm" data-act="mvstart" data-date="${date}">⇄ Sposta</button>`}</div>
+      ${d.rest ? '' : statusBtns(date, true)}<button class="btn ghost sm" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button></div>
     </div>`;
   }
-  return h;
+  return h + `<p class="small muted" style="text-align:center">Per spostare un allenamento tieni premuto il giorno (o la maniglia ⠿) e trascinalo su un altro: le due sedute si invertono.</p>`;
 }
 
 function vPiano() {
@@ -1893,7 +1890,53 @@ async function actLoad(r) {
     v = n ? v / n : 0;
     o.t.push(T[i]); o.d.push(Math.round(Dm[i] || 0)); o.p.push(v > 0.5 ? Math.round(1000 / v) : null); o.h.push(nh ? Math.round(hh / nh) : null);
   }
+  try { o.iv = await actIntervals(r); } catch (e) { o.iv = null; }
   return o;
+}
+// ripetute: prima quelle del Garmin (giri/fasi dell'allenamento, via Intervals.icu), altrimenti riconosciute dal passo
+async function actIntervals(r) {
+  const id = String(r.id).replace(/^icu_/, '');
+  const js = await icuFetch(`/activity/${encodeURIComponent(id)}/intervals`);
+  const L = (js && (js.icu_intervals || js.intervals)) || (Array.isArray(js) ? js : []);
+  return L.filter(x => x && (x.moving_time || x.elapsed_time)).map(x => ({ty: String(x.type || '').toUpperCase(), lab: x.label || '', t: x.moving_time || x.elapsed_time, d: x.distance || 0, h: x.average_heartrate ? Math.round(x.average_heartrate) : null, s: x.start_index ?? null}));
+}
+// dai giri del Garmin/Intervals alle fasi: riscaldamento, corsa, recupero, defaticamento
+function repsFrom(iv) {
+  if (!iv || iv.length < 3) return null;
+  const work = iv.map(x => x.ty === 'WORK' || /work|rip|corsa|run/i.test(x.lab));
+  let W = work.filter(Boolean).length;
+  let isW = work;
+  if (W < 2) { // nessun tipo: i giri più veloci della media sono le ripetute
+    const ps = iv.map(x => x.d > 0 ? x.t / (x.d / 1000) : 9999), sorted = [...ps].sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
+    const thr = (sorted[0] + sorted[sorted.length - 1]) / 2; isW = ps.map(p => p < Math.min(thr, med * 0.97)); W = isW.filter(Boolean).length;
+    if (W < 2) return null;
+  }
+  const fw = isW.indexOf(true), lw = isW.lastIndexOf(true); let n = 0;
+  return iv.map((x, i) => ({...x, kind: isW[i] ? 'work' : i < fw ? 'warm' : i > lw ? 'cool' : 'rec', n: isW[i] ? ++n : null}));
+}
+function repsDetect(A) {
+  // passo medio su ~20 s, poi soglia tra i tratti veloci e quelli lenti
+  const N = A.t.length; if (N < 20) return null;
+  const sm = A.p.map((_, i) => { const a = A.p.slice(Math.max(0, i - 2), i + 3).filter(x => x); return a.length ? mean(a) : null; });
+  const v = sm.filter(x => x).sort((a, b) => a - b); if (v.length < 20) return null;
+  const fast = v[Math.floor(v.length * 0.1)], slow = v[Math.floor(v.length * 0.9)]; if (slow - fast < 45) return null;
+  const thr = fast + (slow - fast) * 0.35, segs = []; let cur = null;
+  sm.forEach((p, i) => { const w = p != null && p < thr; if (!cur || cur.w !== w) { cur = {w, a: i, b: i}; segs.push(cur); } else cur.b = i; });
+  // unisce i pezzetti troppo corti (< 10 s) a quello prima
+  const M = []; segs.forEach(sg => { const len = A.t[sg.b] - A.t[sg.a]; if (M.length && len < 10) M[M.length - 1].b = sg.b; else if (M.length && M[M.length - 1].w === sg.w) M[M.length - 1].b = sg.b; else M.push({...sg}); });
+  const iv = M.map((sg, k) => { const nx = M[k + 1], end = nx ? nx.a : sg.b, hs = A.h.slice(sg.a, end + 1).filter(x => x);
+    return {ty: sg.w ? 'WORK' : 'REC', lab: '', t: A.t[end] - A.t[sg.a], d: A.d[end] - A.d[sg.a], h: hs.length ? Math.round(mean(hs)) : null}; }).filter(x => x.t > 0);
+  return repsFrom(iv);
+}
+const REPL = {warm: 'Riscaldamento', work: 'Corsa', rec: 'Recupero', cool: 'Defaticamento'};
+function repsCard(R, src) {
+  const f = view.repf || 'all', show = R.filter(x => f === 'all' || x.kind === f || (f === 'rec' && x.kind === 'rec'));
+  const W = R.filter(x => x.kind === 'work'), wt = W.reduce((a, x) => a + x.t, 0), wd = W.reduce((a, x) => a + x.d, 0), wh = W.filter(x => x.h);
+  const fmtT = s => s < 60 ? '0:' + String((Math.round(s * 10) / 10).toFixed(1)).padStart(4, '0').replace('.', ',') : dur(s);
+  return `<div class="card"><h3>Ripetute</h3><p class="small muted">${src === 'garmin' ? 'Fasi registrate dal Garmin' : 'Riconosciute dal passo'} · ${W.length} ripetute · media ${wd ? fp(wt / (wd / 1000)) : '–'}/km${wh.length ? ' · ' + Math.round(mean(wh.map(x => x.h))) + ' bpm' : ''}</p>
+    <div class="seg wrap">${[['all', 'Tutti'], ['warm', 'Riscaldamento'], ['work', 'Corsa'], ['rec', 'Recupero'], ['cool', 'Defaticamento']].filter(([k]) => k === 'all' || R.some(x => x.kind === k)).map(([k, l]) => `<button data-act="repf" data-k="${k}" ${k === f ? 'aria-pressed="true"' : ''}>${l}</button>`).join('')}</div>
+    <div class="reps"><div class="rph"><span>Int</span><span>Tipo</span><span>Tempo</span><span>Km</span><span>Passo</span><span>bpm</span></div>
+    ${show.map(x => `<div class="rpr ${x.kind}"><span>${x.n || ''}</span><span>${REPL[x.kind]}</span><span>${fmtT(x.t)}</span><span>${(x.d / 1000).toFixed(2).replace('.', ',')}</span><b>${x.d > 0 ? fp(x.t / (x.d / 1000)) : '–'}</b><em>${x.h || '–'}</em></div>`).join('')}</div></div>`;
 }
 function vAct(id) {
   const r = S.runs.find(x => x.id === id);
@@ -1917,6 +1960,10 @@ function vAct(id) {
     <div id="actchart" data-id="${esc(id)}">${actSvg(A, ax)}<div class="atip" hidden></div></div>
     <div class="legend"><span><i style="background:#b3262b"></i>battiti (bpm)</span><span><i style="background:#5aa8ff"></i>passo /km (in alto = più veloce)</span></div>
     <p class="small muted">Tocca o trascina il dito sul grafico per vedere battiti e passo in ogni momento.</p></div>`;
+  // giri salvati prima di questa versione: li scarico adesso
+  if (A.iv === undefined && syncOn() && !actIntervals.busy) { actIntervals.busy = 1; actIntervals(r).then(iv => { A.iv = iv; }).catch(() => { A.iv = null; }).finally(() => { actIntervals.busy = 0; actCachePut(id, A); if (view.detail === 'act:' + id) rerender(); }); }
+  const RG = repsFrom(A.iv), R = RG || repsDetect(A);
+  if (R) h += repsCard(R, RG ? 'garmin' : 'passo');
   // parziali per km
   const sp = []; let k = 1, i0 = 0;
   for (let i = 0; i < A.t.length; i++) if (A.d[i] >= k * 1000 || i === A.t.length - 1) {
@@ -1970,6 +2017,45 @@ function actChartInit(box) {
   hit.addEventListener('touchmove', show, {passive: false}); hit.addEventListener('touchstart', show, {passive: false});
 }
 
+// Settimana: tieni premuto un giorno (o la maniglia ⠿) e trascinalo su o giù: lasciandolo su un altro giorno le sedute si invertono
+function dragInit() {
+  const lanes = $$('#main .lane[data-date]'); if (!lanes.length) return;
+  let D = null, lp = null;
+  const start = (lane, y) => {
+    const rc = lane.getBoundingClientRect();
+    D = {lane, y0: y, sy0: scrollY, top: rc.top, tgt: null, y};
+    lane.classList.add('dragging'); document.body.classList.add('dragmode');
+    if (navigator.vibrate) navigator.vibrate(15);
+  };
+  const move = y => {
+    if (!D) return;
+    D.y = y; D.lane.style.transform = `translateY(${y - D.y0 + scrollY - D.sy0}px)`;
+    let tgt = null; lanes.forEach(l => { if (l === D.lane) return; const r = l.getBoundingClientRect(); const on = y > r.top && y < r.bottom; l.classList.toggle('droptgt', on); if (on) tgt = l; });
+    D.tgt = tgt;
+    if (y < 70 || y > innerHeight - 110) { scrollBy(0, y < 70 ? -12 : 12); D.lane.style.transform = `translateY(${y - D.y0 + scrollY - D.sy0}px)`; }
+  };
+  const end = () => {
+    if (lp) { clearTimeout(lp.t); lp = null; }
+    if (!D) return; const {lane, tgt} = D; D = null;
+    document.body.classList.remove('dragmode'); lanes.forEach(l => l.classList.remove('droptgt'));
+    lane.classList.remove('dragging'); lane.style.transform = '';
+    if (tgt) { swapDates(lane.dataset.date, tgt.dataset.date); rerender(); }
+  };
+  lanes.forEach(lane => {
+    const h = lane.querySelector('.draghandle');
+    if (h) h.addEventListener('touchstart', e => { e.preventDefault(); start(lane, e.touches[0].clientY); }, {passive: false});
+    if (h) h.addEventListener('mousedown', e => { e.preventDefault(); start(lane, e.clientY); });
+    lane.addEventListener('touchstart', e => { if (D || e.target.closest('button,a,input,select')) return; const y = e.touches[0].clientY; lp = {y, t: setTimeout(() => { lp = null; start(lane, y); }, 380)}; }, {passive: true});
+    lane.addEventListener('touchmove', e => { const y = e.touches[0].clientY; if (lp && Math.abs(y - lp.y) > 8) { clearTimeout(lp.t); lp = null; } if (D) { e.preventDefault(); move(y); } }, {passive: false});
+    lane.addEventListener('touchend', end); lane.addEventListener('touchcancel', end);
+  });
+  if (dragInit.mm) { removeEventListener('mousemove', dragInit.mm); removeEventListener('mouseup', dragInit.mu); }
+  dragInit.mm = e => { if (D) move(e.clientY); }; dragInit.mu = () => { if (D) end(); };
+  addEventListener('mousemove', dragInit.mm); addEventListener('mouseup', dragInit.mu);
+  // il contextmenu del tocco lungo su Android non deve aprirsi
+  lanes.forEach(l => l.addEventListener('contextmenu', e => e.preventDefault()));
+}
+
 /* ---------------- render ---------------- */
 const TABS = [['oggi', 'Oggi'], ['sett', 'Settimana'], ['dieta', '🥗 Dieta'], ['altro', 'Impostazioni']];
 function render() {
@@ -1985,6 +2071,7 @@ function render() {
   if (view.tab === 'oggi' && !view.detail && !$('.cpop')) weekCheck();
   { const t = today(), pk = plannedKcal(t); if (pk && S.intake[t] !== pk) { S.intake[t] = pk; save(); } }
   const ac = $('#actchart'); if (ac) actChartInit(ac);
+  if (view.tab === 'sett' && !view.detail) dragInit();
   const pc = $('#pc'); if (pc) { const f = () => { const s = timeP(pc.value); $('#pcout').textContent = s > 0 ? `5 km ${dur(s * 5)} · 10 km ${dur(s * 10)} · mezza ${dur(s * 21.0975)}` : ''; }; pc.oninput = f; f(); }
   const fc = $('#fc'); if (fc) fc.onchange = async () => { const f = fc.files[0]; if (!f) return; const r = importCsv(await f.text());
     if (r.err) toast(r.err); else { toast(`Importate ${r.added} corse. Già presenti: ${r.dup}. Saltate: ${r.skip}.`); render.force = true; render(); } };
@@ -1999,7 +2086,7 @@ function rerender() { render.force = true; render(); }
 
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]');
-  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.edit = null; view.pkind = null; view.moving = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
+  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.repf = null; view.edit = null; view.pkind = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
   const b = e.target.closest('#main [data-act]'); if (!b) return;
   const act = b.dataset.act;
   switch (act) {
@@ -2025,13 +2112,10 @@ document.addEventListener('click', e => {
     case 'done': setStatus(b.dataset.date, 'done'); break;
     case 'skip': setStatus(b.dataset.date, 'skip'); break;
     case 'log': view.prefill = {date: b.dataset.date}; view.tab = 'corse'; rerender(); setTimeout(() => $('#form')?.scrollIntoView({behavior: 'smooth'}), 50); break;
-    case 'mvstart': view.moving = b.dataset.date; { const L = locate(b.dataset.date); if (!L.before && !L.after) view.wk = L.w; }
-      if (view.tab !== 'sett' || view.detail) { view.detail = null; view.tab = 'sett'; pushNav(); } rerender(); scrollTo(0, 0); break;
-    case 'mvhere': { const a = view.moving; view.moving = null; swapDates(a, b.dataset.date); rerender(); break; }
-    case 'mvcancel': view.moving = null; rerender(); break;
     case 'mvtomorrow': { const t = today(), n = addD(t, 1);
       if (confirm(`Scambiare oggi (${dayLabel(t)}) con domani (${dayLabel(n)})?`)) { swapDates(t, n); rerender(); } break; }
     case 'fdone': { const f = S.fdone[b.dataset.date] = S.fdone[b.dataset.date] || {}; f[b.dataset.k] = !f[b.dataset.k]; save(); rerender(); break; }
+    case 'repf': view.repf = b.dataset.k; rerender(); break;
     case 'actx': view.actx = b.dataset.k; rerender(); break;
     case 'actretry': actLoad.err = null; rerender(); break;
     case 'eday': dlgDay(+b.dataset.w, +b.dataset.i); break;

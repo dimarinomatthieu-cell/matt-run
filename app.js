@@ -1890,53 +1890,7 @@ async function actLoad(r) {
     v = n ? v / n : 0;
     o.t.push(T[i]); o.d.push(Math.round(Dm[i] || 0)); o.p.push(v > 0.5 ? Math.round(1000 / v) : null); o.h.push(nh ? Math.round(hh / nh) : null);
   }
-  try { o.iv = await actIntervals(r); } catch (e) { o.iv = null; }
   return o;
-}
-// ripetute: prima quelle del Garmin (giri/fasi dell'allenamento, via Intervals.icu), altrimenti riconosciute dal passo
-async function actIntervals(r) {
-  const id = String(r.id).replace(/^icu_/, '');
-  const js = await icuFetch(`/activity/${encodeURIComponent(id)}/intervals`);
-  const L = (js && (js.icu_intervals || js.intervals)) || (Array.isArray(js) ? js : []);
-  return L.filter(x => x && (x.moving_time || x.elapsed_time)).map(x => ({ty: String(x.type || '').toUpperCase(), lab: x.label || '', t: x.moving_time || x.elapsed_time, d: x.distance || 0, h: x.average_heartrate ? Math.round(x.average_heartrate) : null, s: x.start_index ?? null}));
-}
-// dai giri del Garmin/Intervals alle fasi: riscaldamento, corsa, recupero, defaticamento
-function repsFrom(iv) {
-  if (!iv || iv.length < 3) return null;
-  const work = iv.map(x => x.ty === 'WORK' || /work|rip|corsa|run/i.test(x.lab));
-  let W = work.filter(Boolean).length;
-  let isW = work;
-  if (W < 2) { // nessun tipo: i giri più veloci della media sono le ripetute
-    const ps = iv.map(x => x.d > 0 ? x.t / (x.d / 1000) : 9999), sorted = [...ps].sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
-    const thr = (sorted[0] + sorted[sorted.length - 1]) / 2; isW = ps.map(p => p < Math.min(thr, med * 0.97)); W = isW.filter(Boolean).length;
-    if (W < 2) return null;
-  }
-  const fw = isW.indexOf(true), lw = isW.lastIndexOf(true); let n = 0;
-  return iv.map((x, i) => ({...x, kind: isW[i] ? 'work' : i < fw ? 'warm' : i > lw ? 'cool' : 'rec', n: isW[i] ? ++n : null}));
-}
-function repsDetect(A) {
-  // passo medio su ~20 s, poi soglia tra i tratti veloci e quelli lenti
-  const N = A.t.length; if (N < 20) return null;
-  const sm = A.p.map((_, i) => { const a = A.p.slice(Math.max(0, i - 2), i + 3).filter(x => x); return a.length ? mean(a) : null; });
-  const v = sm.filter(x => x).sort((a, b) => a - b); if (v.length < 20) return null;
-  const fast = v[Math.floor(v.length * 0.1)], slow = v[Math.floor(v.length * 0.9)]; if (slow - fast < 45) return null;
-  const thr = fast + (slow - fast) * 0.35, segs = []; let cur = null;
-  sm.forEach((p, i) => { const w = p != null && p < thr; if (!cur || cur.w !== w) { cur = {w, a: i, b: i}; segs.push(cur); } else cur.b = i; });
-  // unisce i pezzetti troppo corti (< 10 s) a quello prima
-  const M = []; segs.forEach(sg => { const len = A.t[sg.b] - A.t[sg.a]; if (M.length && len < 10) M[M.length - 1].b = sg.b; else if (M.length && M[M.length - 1].w === sg.w) M[M.length - 1].b = sg.b; else M.push({...sg}); });
-  const iv = M.map((sg, k) => { const nx = M[k + 1], end = nx ? nx.a : sg.b, hs = A.h.slice(sg.a, end + 1).filter(x => x);
-    return {ty: sg.w ? 'WORK' : 'REC', lab: '', t: A.t[end] - A.t[sg.a], d: A.d[end] - A.d[sg.a], h: hs.length ? Math.round(mean(hs)) : null}; }).filter(x => x.t > 0);
-  return repsFrom(iv);
-}
-const REPL = {warm: 'Riscaldamento', work: 'Corsa', rec: 'Recupero', cool: 'Defaticamento'};
-function repsCard(R, src) {
-  const f = view.repf || 'all', show = R.filter(x => f === 'all' || x.kind === f || (f === 'rec' && x.kind === 'rec'));
-  const W = R.filter(x => x.kind === 'work'), wt = W.reduce((a, x) => a + x.t, 0), wd = W.reduce((a, x) => a + x.d, 0), wh = W.filter(x => x.h);
-  const fmtT = s => s < 60 ? '0:' + String((Math.round(s * 10) / 10).toFixed(1)).padStart(4, '0').replace('.', ',') : dur(s);
-  return `<div class="card"><h3>Ripetute</h3><p class="small muted">${src === 'garmin' ? 'Fasi registrate dal Garmin' : 'Riconosciute dal passo'} · ${W.length} ripetute · media ${wd ? fp(wt / (wd / 1000)) : '–'}/km${wh.length ? ' · ' + Math.round(mean(wh.map(x => x.h))) + ' bpm' : ''}</p>
-    <div class="seg wrap">${[['all', 'Tutti'], ['warm', 'Riscaldamento'], ['work', 'Corsa'], ['rec', 'Recupero'], ['cool', 'Defaticamento']].filter(([k]) => k === 'all' || R.some(x => x.kind === k)).map(([k, l]) => `<button data-act="repf" data-k="${k}" ${k === f ? 'aria-pressed="true"' : ''}>${l}</button>`).join('')}</div>
-    <div class="reps"><div class="rph"><span>Int</span><span>Tipo</span><span>Tempo</span><span>Km</span><span>Passo</span><span>bpm</span></div>
-    ${show.map(x => `<div class="rpr ${x.kind}"><span>${x.n || ''}</span><span>${REPL[x.kind]}</span><span>${fmtT(x.t)}</span><span>${(x.d / 1000).toFixed(2).replace('.', ',')}</span><b>${x.d > 0 ? fp(x.t / (x.d / 1000)) : '–'}</b><em>${x.h || '–'}</em></div>`).join('')}</div></div>`;
 }
 function vAct(id) {
   const r = S.runs.find(x => x.id === id);
@@ -1961,9 +1915,6 @@ function vAct(id) {
     <div class="legend"><span><i style="background:#b3262b"></i>battiti (bpm)</span><span><i style="background:#5aa8ff"></i>passo /km (in alto = più veloce)</span></div>
     <p class="small muted">Tocca o trascina il dito sul grafico per vedere battiti e passo in ogni momento.</p></div>`;
   // giri salvati prima di questa versione: li scarico adesso
-  if (A.iv === undefined && syncOn() && !actIntervals.busy) { actIntervals.busy = 1; actIntervals(r).then(iv => { A.iv = iv; }).catch(() => { A.iv = null; }).finally(() => { actIntervals.busy = 0; actCachePut(id, A); if (view.detail === 'act:' + id) rerender(); }); }
-  const RG = repsFrom(A.iv), R = RG || repsDetect(A);
-  if (R) h += repsCard(R, RG ? 'garmin' : 'passo');
   // parziali per km
   const sp = []; let k = 1, i0 = 0;
   for (let i = 0; i < A.t.length; i++) if (A.d[i] >= k * 1000 || i === A.t.length - 1) {
@@ -2086,7 +2037,7 @@ function rerender() { render.force = true; render(); }
 
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]');
-  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.repf = null; view.edit = null; view.pkind = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
+  if (tb) { const changed = view.tab !== tb.dataset.tab || view.detail; view.detail = null; view.tab = tb.dataset.tab; view.edit = null; view.pkind = null; if (view.tab !== 'corse') view.prefill = null; if (changed) pushNav(); rerender(); scrollTo(0, 0); return; }
   const b = e.target.closest('#main [data-act]'); if (!b) return;
   const act = b.dataset.act;
   switch (act) {
@@ -2115,7 +2066,6 @@ document.addEventListener('click', e => {
     case 'mvtomorrow': { const t = today(), n = addD(t, 1);
       if (confirm(`Scambiare oggi (${dayLabel(t)}) con domani (${dayLabel(n)})?`)) { swapDates(t, n); rerender(); } break; }
     case 'fdone': { const f = S.fdone[b.dataset.date] = S.fdone[b.dataset.date] || {}; f[b.dataset.k] = !f[b.dataset.k]; save(); rerender(); break; }
-    case 'repf': view.repf = b.dataset.k; rerender(); break;
     case 'actx': view.actx = b.dataset.k; rerender(); break;
     case 'actretry': actLoad.err = null; rerender(); break;
     case 'eday': dlgDay(+b.dataset.w, +b.dataset.i); break;

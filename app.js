@@ -158,6 +158,7 @@ function defaults() {
       gara: {head: ['Km','Passo'], rows: [['1','3:58-4:00, partenza controllata'],['2-8','3:55-3:56, costante'],['9','3:50-3:52, inizi a stringere'],['10','3:40-3:45 o meglio, volata negli ultimi 300-400 m']]}
     },
     mig: 0,
+    rec: {}, recCfg: {hrv7: 48, hrv7Days: 3, rhr: 57, rhrDays: 2, sleep: 6}, recMoves: [],
     text: {
       gamba: X23.gamba,
       dieta: "Per salire piano verso 78 kg, circa 0,2-0,25 kg a settimana. Pesati 1-2 volte a settimana a digiuno: sopra 0,3 kg a settimana togli 40 g di carboidrati, se dopo 3 settimane non sali aggiungine 40 g. Nelle settimane di scarico togli 50 g di carboidrati nei giorni di corsa. Dopo qualità e lungo: 25-30 g di proteine con 60-80 g di carboidrati entro 1 ora.",
@@ -462,6 +463,113 @@ function dayIcons(d, cls = '') {
 }
 
 
+
+/* ---------------- controllo recupero prima della seduta forte ---------------- */
+const RCF = () => ({hrv7: 48, hrv7Days: 3, rhr: 57, rhrDays: 2, sleep: 6, ...(S.recCfg || {})});
+const alcNight = d => ((S.rec || {})[d] || {}).alc === 'tanto'; // notte dopo tanto alcol: l'HRV non conta per l'allenamento
+const isHard = d => d && d.q && !d.race;
+const wdOf = date => (parseD(date).getDay() + 6) % 7; // 0 = lunedì
+const num = x => { const v = numP(x); return isFinite(v) ? v : null; };
+// HRV media 7 giorni a una data: quella scritta nel controllo, altrimenti dalle notti del Garmin (senza le notti con alcol)
+function hrv7At(date) {
+  const m = num(((S.rec || {})[date] || {}).hrv7); if (m != null) return m;
+  const v = Array.from({length: 7}, (_, k) => addD(date, -k)).filter(d => !alcNight(d)).map(d => wv(d, 'hrv')).filter(x => x);
+  return v.length >= 3 ? mean(v) : null;
+}
+const rhrOn = date => num(((S.rec || {})[date] || {}).rhr) ?? wv(date, 'rhr');
+const sleepOn = date => num(((S.rec || {})[date] || {}).sleep) ?? (wv(date, 'sleep') ? wv(date, 'sleep') / 3600 : null);
+// valori proposti nel modulo: quelli del Garmin di oggi
+function recPrefill(date) {
+  const r = (S.rec || {})[date] || {}, h = hrv7At(date), rh = rhrOn(date), sl = sleepOn(date);
+  return {st: r.st || '', hrv7: r.hrv7 ?? (h ? Math.round(h) : ''), rhr: r.rhr ?? (rh ? Math.round(rh) : ''), sleep: r.sleep ?? (sl ? (Math.round(sl * 10) / 10).toString().replace('.', ',') : ''),
+    heavy: !!r.heavy, pain: !!r.pain, alc: r.alc || 'no'};
+}
+// regole: dolore → fermati; alcol tanto → sposta di 1-2 giorni; segnali di poco recupero → giovedì (o salta se è già giovedì)
+function recEval(date, f) {
+  const C = RCF(), why = [];
+  if (f.pain) return {res: 'stop', why: ['Dolore nella zona destra']};
+  if (f.alc === 'tanto') return {res: 'alc', why: ['Tanto alcol ieri sera']};
+  if (f.st === 'Bassa') why.push('Stato HRV «Bassa»');
+  const hd = Array.from({length: C.hrv7Days}, (_, k) => addD(date, -k)), hv = hd.map((d, k) => k === 0 ? num(f.hrv7) : hrv7At(d));
+  if (hv.every(x => x != null && x < C.hrv7)) why.push(`HRV media 7 giorni sotto ${C.hrv7} ms da ${C.hrv7Days} giorni (${hv.map(x => Math.round(x)).reverse().join(', ')} ms)`);
+  const rd = Array.from({length: C.rhrDays}, (_, k) => addD(date, -k)), rv = rd.map((d, k) => k === 0 ? num(f.rhr) : rhrOn(d));
+  if (rv.every(x => x != null && x >= C.rhr)) why.push(`Battito a riposo da ${C.rhr} in su per ${C.rhrDays} giorni (${rv.map(x => Math.round(x)).reverse().join(', ')} bpm)`);
+  const sl = num(f.sleep); if (sl != null && sl < C.sleep && f.heavy) why.push(`Sonno sotto ${C.sleep} ore (${String(sl).replace('.', ',')} h) e gambe pesanti`);
+  if (!why.length) return {res: 'ok', why: []};
+  return {res: wdOf(date) < 3 ? 'thu' : 'skip', why};
+}
+// sposta la seduta forte: il giorno di partenza prende il testo nuovo, quello di arrivo la seduta forte (la forza resta dov'è)
+function recMove(from, to, fromT, kind) {
+  const A = locate(from); if (A.before || A.after) return false;
+  const da = S.plan.weeks[A.w].days[A.i], mv = {from, to, kind, tF: da.t, at: Date.now()};
+  if (to) { const B = locate(to); if (B.before || B.after) return false; const db = S.plan.weeks[B.w].days[B.i]; mv.tT = db.t; db.t = da.t; }
+  da.t = fromT; S.recMoves.push(mv); return true;
+}
+function recUndo(date) {
+  const i = S.recMoves.map(m => m.from).lastIndexOf(date); if (i < 0) return;
+  const m = S.recMoves[i], A = locate(m.from); S.plan.weeks[A.w].days[A.i].t = m.tF;
+  if (m.to) { const B = locate(m.to); S.plan.weeks[B.w].days[B.i].t = m.tT; }
+  S.recMoves.splice(i, 1);
+}
+const kmOf = t => { const m = String(t || '').match(/^Facile (\d+(?:[.,]\d+)?) km/i); return m ? m[1] : null; };
+function recApply(date, f) {
+  const E = recEval(date, f), L = locate(date), d = dayInfo(L.w, L.i);
+  S.rec[date] = {...f, res: E.res, why: E.why, at: Date.now()};
+  if (E.res === 'stop') { S.skip[date] = true; delete S.done[date]; }
+  if (E.res === 'thu') { const thu = addD(date, 3 - wdOf(date)), T = locate(thu), dt = dayInfo(T.w, T.i);
+    recMove(date, thu, `Facile ${kmOf(dt.t) || 6} km a 6:00 (seduta forte spostata a giovedì)`, 'thu'); S.rec[date].to = thu; }
+  if (E.res === 'skip') recMove(date, null, 'Facile 6 km a 6:00 o riposo (seduta forte saltata)', 'skip');
+  void d; save();
+}
+// giorni possibili per l'alcol: +1 o +2, mai nel weekend e mai su un'altra seduta forte o sulla gara
+function alcTargets(date) {
+  return [1, 2].map(n => addD(date, n)).filter(x => { const L = locate(x); if (L.before || L.after || wdOf(x) > 4) return false; const d = dayInfo(L.w, L.i); return !d.q && !d.race; });
+}
+document.addEventListener('click', e => { const x = e.target.closest('.rcseg button'); if (!x) return; x.parentNode.querySelectorAll('button').forEach(y => y.setAttribute('aria-pressed', String(y === x))); });
+const yn = (id, v) => `<div class="seg rcseg" data-f="${id}"><button type="button" data-v="0" ${!v ? 'aria-pressed="true"' : ''}>No</button><button type="button" data-v="1" ${v ? 'aria-pressed="true"' : ''}>Sì</button></div>`;
+function recCard(date) {
+  const L = locate(date); if (L.before || L.after) return '';
+  const r = (S.rec || {})[date], d = dayInfo(L.w, L.i), mv = S.recMoves.filter(m => m.from === date).pop();
+  // seduta già spostata o saltata da un controllo: niente nuovo controllo, solo il risultato
+  if (!isHard(d) && !(r && r.res)) return '';
+  if (r && r.res && view.recEdit !== date) {
+    const C = {ok: ['ok', '✅ Via libera', 'Seduta come da piano.'],
+      stop: ['stop', '🛑 Fermati', 'Niente corsa oggi. Se il dolore aumenta, cambia la corsa o resta il giorno dopo: visita.'],
+      thu: ['warn', '⏸ Seduta forte rimandata a giovedì', `Oggi facile a 6:00/km. La seduta forte è stata spostata a ${r.to ? fmtLong(r.to) : 'giovedì'}.`],
+      skip: ['warn', '⏭ Seduta forte saltata', 'Oggi niente seduta forte e non si recupera nel weekend: facile a 6:00/km o riposo.'],
+      alc: ['warn', '🍷 Niente seduta forte oggi', mv && mv.to ? `Oggi riposo o facile corto. La seduta forte è spostata a ${fmtLong(mv.to)}.` : 'Oggi riposo o un facile corto (4-5 km a 6:00). Sposta la seduta forte:']}[r.res];
+    const tg = r.res === 'alc' && !mv ? alcTargets(date) : [];
+    return `<div class="card rec ${C[0]}"><div class="small muted">Controllo recupero · ${fmtD(date)}</div><h3>${C[1]}</h3><p class="small">${C[2]}</p>
+      ${r.res === 'alc' && !mv ? (tg.length ? `<div class="row">${tg.map(x => `<button class="btn sm alt" data-act="recalc" data-date="${date}" data-to="${x}">${DAYL[wdOf(x)]} ${fmtD(x)}</button>`).join('')}</div>` : '<p class="small"><b>Nessun giorno libero entro venerdì: la seduta forte di questa settimana si salta.</b></p>') : ''}
+      ${r.why && r.why.length ? `<ul class="small recwhy">${r.why.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      <div class="row">${mv ? `<button class="btn ghost sm" data-act="recundo" data-date="${date}">${mv.to ? 'Annulla lo spostamento' : 'Annulla: rimetti la seduta'}</button>` : ''}<button class="btn ghost sm" data-act="recedit" data-date="${date}">Rifai il controllo</button></div>
+      ${hrvMini(date)}</div>`;
+  }
+  const f = recPrefill(date), C = RCF();
+  return `<div class="card rec"><h3>🩺 Controllo recupero</h3><p class="small muted">Prima della seduta forte. I numeri del Garmin sono già scritti: correggili se serve.</p>
+    <div class="rcgrid">
+      <div><label for="rc_st">Stato HRV</label><select id="rc_st">${[['', '—'], ['Bilanciata', 'Bilanciata'], ['Squilibrata', 'Squilibrata'], ['Bassa', 'Bassa']].map(([v, l]) => `<option value="${v}" ${f.st === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label for="rc_hrv7">HRV media 7 giorni (ms)</label><input id="rc_hrv7" inputmode="numeric" value="${esc(f.hrv7)}" placeholder="es. 52"></div>
+      <div><label for="rc_rhr">Battito a riposo (bpm)</label><input id="rc_rhr" inputmode="numeric" value="${esc(f.rhr)}" placeholder="es. 52"></div>
+      <div><label for="rc_sleep">Ore di sonno</label><input id="rc_sleep" inputmode="decimal" value="${esc(f.sleep)}" placeholder="es. 7,5"></div>
+    </div>
+    <label>Gambe pesanti</label>${yn('heavy', f.heavy)}
+    <label>Dolore zona destra</label>${yn('pain', f.pain)}
+    <label>Alcol ieri sera</label><div class="seg rcseg" data-f="alc">${['no', 'poco', 'tanto'].map(v => `<button type="button" data-v="${v}" ${f.alc === v ? 'aria-pressed="true"' : ''}>${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}</div>
+    <div class="row"><button class="btn alt" data-act="recgo" data-date="${date}">Controlla</button>${r ? `<button class="btn ghost" data-act="recx">Annulla</button>` : ''}</div>
+    <p class="small muted" style="margin-top:8px">Soglie: HRV 7 giorni sotto ${C.hrv7} ms per ${C.hrv7Days} giorni · battito a riposo da ${C.rhr} per ${C.rhrDays} giorni · sonno sotto ${String(C.sleep).replace('.', ',')} ore con gambe pesanti. Si cambiano in Impostazioni.</p>
+    ${hrvMini(date)}</div>`;
+}
+// HRV delle ultime 4 settimane: le notti con tanto alcol sono segnate e non entrano nella media
+function hrvMini(date) {
+  const D = Array.from({length: 28}, (_, k) => addD(date, k - 27)), hv = D.map(d => wv(d, 'hrv')); if (!hv.some(x => x)) return '';
+  const clean = D.map((d, i) => alcNight(d) ? null : hv[i]), m7 = D.map((d, i) => { const v = clean.slice(Math.max(0, i - 6), i + 1).filter(x => x); return v.length >= 3 ? mean(v) : null; });
+  const marks = D.map((d, i) => alcNight(d) ? i : -1).filter(i => i >= 0);
+  return `<details class="hrvmini"><summary class="small">📈 HRV ultime 4 settimane${marks.length ? ` · ${marks.length} ${marks.length === 1 ? 'notte' : 'notti'} con alcol` : ''}</summary>
+    ${svgChart({dates: D, h: 120, label: 'HRV notturna', ref: {v: RCF().hrv7, label: RCF().hrv7 + ' ms'}, marks, series: [{v: hv, color: 'var(--acc)', dots: true, line: false}, {v: m7, color: 'var(--ink)', w: 2, join: true}],
+      legend: [['var(--acc)', 'HRV della notte'], ['var(--ink)', 'media 7 giorni'], ['#f5b942', '🍷 alcol: fuori dalla media']]})}</details>`;
+}
+
 /* ---------------- scarpa consigliata per ogni seduta ---------------- */
 const hasAll = t => /allunghi/i.test(t || '') && !/senza allunghi/i.test(t || '');
 const restTxt = d => d.t && d.t.trim() !== R ? d.t : 'Riposo';
@@ -514,7 +622,7 @@ function svgChart(o) {
   const W = 340, H = o.h || 130, L = 36, R = 6, T = 8, B = 18, n = o.dates.length;
   const vals = []; o.series.forEach(se => se.v.forEach(x => x != null && isFinite(x) && vals.push(x)));
   if (!vals.length) return `<p class="small muted">${o.empty || 'Ancora nessun dato.'}</p>`;
-  if (o.band) vals.push(...o.band); if (o.goal != null) vals.push(o.goal);
+  if (o.ref) vals.push(o.ref.v); if (o.band) vals.push(...o.band); if (o.goal != null) vals.push(o.goal);
   let mn = Math.min(...vals), mx = Math.max(...vals); if (o.zero) mn = 0; const fixMax = o.max != null;
   if (mx - mn < 1e-6) { mx += 1; if (!o.zero) mn -= 1; }
   const pd = (mx - mn) * 0.1; if (!o.zero) mn -= pd; mx = fixMax ? o.max : mx + pd;
@@ -526,6 +634,8 @@ function svgChart(o) {
   s += `<line x1="${L}" x2="${W - R}" y1="${T}" y2="${T}" stroke="var(--line)"/><line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>`;
   s += `<text x="${L - 4}" y="${T + 4}" font-size="10" text-anchor="end" fill="var(--muted)">${f(top)}</text><text x="${L - 4}" y="${H - B}" font-size="10" text-anchor="end" fill="var(--muted)">${f(bot)}</text>`;
   if (o.band) { const y1 = Y(o.band[1]), y0 = Y(o.band[0]); s += `<rect x="${L}" width="${W - L - R}" y="${Math.min(y0, y1)}" height="${Math.abs(y0 - y1)}" fill="var(--ok)" opacity=".13"/>`; }
+  if (o.ref) s += `<line x1="${L}" x2="${W - R}" y1="${Y(o.ref.v)}" y2="${Y(o.ref.v)}" stroke="var(--hot)" stroke-dasharray="3 4" stroke-width="1.2"/><text x="${W - R}" y="${Y(o.ref.v) - 3}" font-size="10" text-anchor="end" fill="var(--hot)">${esc(o.ref.label)}</text>`;
+  if (o.marks) o.marks.forEach(i => s += `<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H - B}" stroke="#f5b942" stroke-dasharray="2 3" stroke-width="1.3"/><text x="${X(i)}" y="${T + 10}" font-size="11" text-anchor="middle">🍷</text>`);
   if (o.goal != null) s += `<line x1="${L}" x2="${W - R}" y1="${Y(o.goal)}" y2="${Y(o.goal)}" stroke="var(--ok)" stroke-dasharray="5 4" stroke-width="1.4"/><text x="${W - R}" y="${Y(o.goal) - 3}" font-size="10" text-anchor="end" fill="var(--ok)">obiettivo ${f(o.goal)}</text>`;
   for (const se of o.series) {
     if (se.bars) { const bw = Math.max(2, (W - L - R) / Math.max(n, 1) * 0.62), y0 = Y(o.zero ? 0 : mn);
@@ -683,7 +793,7 @@ function curve(km = 10, days = 0) {
 function health() {
   const D = lastDays(60), last7 = D.slice(-7), base = D.slice(0, -7);
   const ser = k => D.map(d => wv(d, k));
-  const pick = (ds, k) => ds.map(d => wv(d, k));
+  const pick = (ds, k) => ds.map(d => (k === 'hrv' || k === 'rhr') && alcNight(d) ? null : wv(d, k));
   const H = {has: Object.keys(S.well).length > 0, D};
   const hb = pick(base, 'hrv'), hbM = mean(hb), hbS = sdev(hb) || (hbM ? hbM * 0.08 : null);
   H.hrv7 = mean(pick(last7, 'hrv')); H.hrvBase = hbM;
@@ -882,7 +992,8 @@ function vDay(date) {
   const d = dayInfo(L.w, L.i), W = S.plan.weeks[L.w];
   let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>${date === today() ? 'Oggi' : date === addD(today(), 1) ? 'Domani' : DAYL[L.i]} <span class="small muted">${fmtLong(date)}</span></h2>
     <p class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(W.phase)}${W.deload ? ' · scarico' : ''}</p>`;
-  if (d.off) return h + `<div class="card restday"><div class="dayico">${dayIcons(d)}</div><div class="session">${d.t.trim() === R ? 'Giorno di riposo' : esc(d.t)}</div>${shoeLine(date, d.t)}<p class="small">Niente allenamento: sonno, idratazione e, se ti va, 10 minuti di mobilità leggera.</p></div>`;
+  if (d.off) return h + (date === today() ? recCard(date) : '') + `<div class="card restday"><div class="dayico">${dayIcons(d)}</div><div class="session">${d.t.trim() === R ? 'Giorno di riposo' : esc(d.t)}</div>${shoeLine(date, d.t)}<p class="small">Niente allenamento: sonno, idratazione e, se ti va, 10 minuti di mobilità leggera.</p></div>`;
+  if (date === today()) h += recCard(date);
   if (!d.rest) {
     const steps = runSteps(d.t);
     h += `<div class="card"><div class="sec">${ico('run')}<div><h3>Corsa</h3><div class="small muted">${esc(d.t)}</div></div></div>${shoeLine(date, d.t)}
@@ -1019,6 +1130,7 @@ function vOggi() {
         ${d.rest ? '' : `<div class="row">${statusBtns(t)}</div>`}
         <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
     }
+    h += recCard(t);
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
       const slot2 = slotBox(addD(t, 1));
@@ -1226,7 +1338,7 @@ function vSalute() {
   const v = k => D.map(d => wv(d, k));
   const hrv = v('hrv');
   h += `<div class="card"><h3>HRV notturna</h3><p class="small muted">Media della notte, con la media dei 7 giorni (bianca) e la tua fascia normale (verde). Sopra o dentro la fascia = recupero buono; sotto per più giorni = stress.</p>
-    ${svgChart({dates: D, label: 'HRV', band: H.band, series: [{v: hrv, color: 'var(--acc)', dots: true, line: false}, {v: roll(hrv, 7), color: 'var(--ink)', w: 2, join: true}], fmt: v => Math.round(v), empty: 'Garmin non ha ancora mandato l\'HRV.'})}
+    ${svgChart({dates: D, label: 'HRV', band: H.band, marks: D.map((d, i) => alcNight(d) ? i : -1).filter(i => i >= 0), series: [{v: hrv, color: 'var(--acc)', dots: true, line: false}, {v: roll(D.map((d, i) => alcNight(d) ? null : hrv[i]), 7), color: 'var(--ink)', w: 2, join: true}], fmt: v => Math.round(v), empty: 'Garmin non ha ancora mandato l\'HRV.'})}
     ${H.trHrv != null ? `<p class="small">Tendenza 8 settimane: <span class="${H.trHrv >= 0 ? 'okt' : 'hott'}">${H.trHrv >= 0 ? '▲' : '▼'} ${Math.abs(H.trHrv).toFixed(0)} ms</span></p>` : ''}</div>`;
   const rhr = v('rhr'), shr = v('shr');
   h += `<div class="card"><h3>Battiti</h3>${svgChart({dates: D, label: 'Battiti a riposo e nel sonno', series: [{v: rhr, color: 'var(--acc)', dots: true, w: 2, join: true}, {v: shr, color: '#7aa2ff', w: 1.6, dash: true, join: true}],
@@ -1436,7 +1548,7 @@ function vAltro() {
     <p>Una volta installata funziona anche offline: scheda e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
   h += `<details ${/^(ritmi|scarpe|forzaA|forzaB|trag)$|^text:(note|gamba|forza)$/.test(view.edit || '') ? 'open' : ''}><summary><span class="wk-title">Ritmi, scarpe, forza e regole</span></summary><div class="in small">
     <h3>Ritmi</h3>${etable('ritmi')}<h3>Scarpe</h3>${etable('scarpe')}<h3>Gamba destra</h3>${etext('gamba')}<h3>Note del piano</h3>${etext('note')}
-    <h3>Forza A</h3>${etable('forzaA')}<h3>Forza B</h3>${etable('forzaB')}${etext('forza')}</div></details>`;
+    <h3>Controllo recupero: soglie</h3>${(() => { const C = RCF(); return `<div class="rcgrid"><div><label for="cf_h">HRV media 7 giorni sotto (ms)</label><input id="cf_h" inputmode="numeric" value="${C.hrv7}"></div><div><label for="cf_hd">…per quanti giorni</label><input id="cf_hd" inputmode="numeric" value="${C.hrv7Days}"></div><div><label for="cf_r">Battito a riposo da (bpm)</label><input id="cf_r" inputmode="numeric" value="${C.rhr}"></div><div><label for="cf_rd">…per quanti giorni</label><input id="cf_rd" inputmode="numeric" value="${C.rhrDays}"></div><div><label for="cf_s">Sonno sotto (ore), con gambe pesanti</label><input id="cf_s" inputmode="decimal" value="${String(C.sleep).replace('.', ',')}"></div></div><div class="row"><button class="btn sm" data-act="recsave">Salva le soglie</button></div>`; })()}<h3>Forza A</h3>${etable('forzaA')}<h3>Forza B</h3>${etable('forzaB')}${etext('forza')}</div></details>`;
   h += `<details><summary><span class="wk-title">Backup</span></summary><div class="in small">
     <p>I dati sono salvati solo su questo telefono. Esporta un backup ogni tanto (e prima di cambiare telefono).</p>
     <div class="row"><button class="btn sm" data-act="export">Esporta backup</button><label class="btn ghost sm" style="margin:0;display:inline-flex;align-items:center;color:var(--ink)">Importa backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
@@ -2172,6 +2284,18 @@ document.addEventListener('click', e => {
     case 'dback': if (history.state && history.state.app && history.state.n > 0) history.back(); else { view.detail = null; rerender(); scrollTo(0, 0); } break;
     case 'rdist': view.rdist = +b.dataset.k; rerender(); break;
     case 'wk': view.wk = clamp((view.wk ?? currentWeek()) + Number(b.dataset.n), 0, NW() - 1); rerender(); break;
+    case 'recgo': { const date = b.dataset.date, card = b.closest('.card'), sv = k => { const x = card.querySelector(`.rcseg[data-f="${k}"] [aria-pressed="true"]`); return x ? x.dataset.v : ''; };
+      const f = {st: $('#rc_st').value, hrv7: $('#rc_hrv7').value.trim(), rhr: $('#rc_rhr').value.trim(), sleep: $('#rc_sleep').value.trim(), heavy: sv('heavy') === '1', pain: sv('pain') === '1', alc: sv('alc') || 'no'};
+      if (S.rec[date] && S.rec[date].res) { recUndo(date); if (S.rec[date].res === 'stop') delete S.skip[date]; }
+      recApply(date, f); view.recEdit = null; render.force = true; rerender(); break; }
+    case 'recedit': view.recEdit = b.dataset.date; rerender(); break;
+    case 'recx': view.recEdit = null; rerender(); break;
+    case 'recundo': { const date = b.dataset.date; recUndo(date); if (S.rec[date] && S.rec[date].res !== 'alc') { delete S.rec[date].res; view.recEdit = date; } save(); rerender(); break; }
+    case 'recalc': { const date = b.dataset.date, to = b.dataset.to; recMove(date, to, 'Riposo o facile corto 4-5 km a 6:00 (alcol ieri sera)', 'alc'); save(); toast(`Seduta forte spostata a ${DAYL[wdOf(to)]} ${fmtD(to)}`); rerender(); break; }
+    case 'recsave': { const g = (id, a, z) => { const v = numP($(id).value); return isFinite(v) ? clamp(v, a, z) : null; };
+      const C = {hrv7: g('#cf_h', 10, 200), hrv7Days: Math.round(g('#cf_hd', 1, 7)), rhr: g('#cf_r', 30, 100), rhrDays: Math.round(g('#cf_rd', 1, 7)), sleep: g('#cf_s', 3, 10)};
+      if (Object.values(C).some(x => x == null || !isFinite(x))) { toast('Controlla i numeri delle soglie'); break; }
+      S.recCfg = C; save(); toast('Soglie salvate'); render.force = true; rerender(); break; }
     case 'done': setStatus(b.dataset.date, 'done'); break;
     case 'skip': setStatus(b.dataset.date, 'skip'); break;
     case 'log': view.prefill = {date: b.dataset.date}; view.tab = 'corse'; rerender(); setTimeout(() => $('#form')?.scrollIntoView({behavior: 'smooth'}), 50); break;

@@ -400,3 +400,15 @@ body.dragmode{user-select:none;-webkit-user-select:none}
 .lane .shoe{font-size:12px;padding:2px 8px}
 details.gamba summary{cursor:pointer;list-style:none}
 details.gamba summary::-webkit-details-marker{display:none}
+
+/* controllo recupero */
+.rcgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.rcgrid label{font-size:12.5px}
+.rcseg{margin-top:4px}
+.card.rec.ok{border-color:var(--ok)}
+.card.rec.warn{border-color:#f5b942}
+.card.rec.stop{border-color:#e0443f;background:color-mix(in srgb,#e0443f 16%,var(--surface))}
+.card.rec.stop h3{color:#ff6b66;font-size:28px}
+.recwhy{margin:8px 0 0 18px;padding:0}
+.hrvmini{margin-top:10px}
+.hrvmini summary{cursor:pointer;color:var(--muted)}

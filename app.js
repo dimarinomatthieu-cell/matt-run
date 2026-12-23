@@ -57,7 +57,7 @@ const P0 = [
 ['Rifinitura',42,"3 x 2 km a 3:55, rec 90\". Risc. e defat. 2 km","Facile 8 km","6 x 400 m a 3:45, rec 90\"","Facile 6 km + allunghi","Lungo 12 km facile"],
 ['Rifinitura',37,"4 x 1 km a 3:55, rec 90\"","Facile 6 km","15' facili + 4 allunghi","20' facili + 4 allunghi leggeri","GARA 10 km! 1° km a 4:00, poi 3:55"]
 ];
-function originalPlan() {
+function originalPlanOld() {
   const DEL = [3, 7, 11];
   const weeks = P0.map((p, w) => {
     const d = Array.from({length: 7}, () => ({t: R, fa: '', fb: ''}));
@@ -69,23 +69,97 @@ function originalPlan() {
   return {start: '2026-11-30', weeks};
 }
 
+
+/* ---------- aggiornamento del 23/12/2026: piano, ritmi, forza, scarpe e regole nuove ---------- */
+const P23START = '2026-11-30', P23CUT = '2026-12-23', DK = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
+// [settimana, km, scarico, sedute]; i giorni non indicati sono riposo
+const P23 = [
+[4, 35, 1, {gio: "Facile 6 km a 6:00 + 3 allunghi tranquilli", sab: "Riposo, o 5 km molto facili", dom: "Facile 8-10 km a 6:00"}],
+[5, 36, 0, {mar: "3 x 2 km a 4:25-4:30, rec 2'", mer: "Palestra: Forza A + test leg curl dx/sx", gio: "Facile 7 km + 6 allunghi", ven: "Palestra: Forza B", sab: "Facile 6 km", dom: "Lungo 13 km a 6:00"}],
+[6, 38, 0, {mar: "8 x 400 m a 3:40-3:45, rec 90 sec", mer: "Palestra: Forza A", gio: "Facile 8 km", ven: "Palestra: Forza B", sab: "Facile 7 km", dom: "Lungo 14 km a 6:00"}],
+[7, 40, 0, {lun: "Palestra: Forza B", mar: "Riposo: osteopata", mer: "Facile 6 km a 6:00, senza allunghi", gio: "3 x (2,6 km a 4:25-4:30 + 400 m a 6:00)", ven: "Palestra: Forza A", sab: "Facile 6 km", dom: "Lungo 15 km a 6:00"}],
+[8, 32, 1, {mar: "5 x 400 m a 3:45, rec 90 sec", mer: "Palestra: Forza A, 2 serie", gio: "Facile 7 km", sab: "Facile 6 km", dom: "Lungo 12 km a 6:00"}],
+[9, 44, 0, {mar: "4 x (2,6 km a 4:20-4:25 + 400 m a 6:00)", mer: "Palestra: Forza A", gio: "Facile 8 km + 6 allunghi", ven: "Palestra: Forza B", sab: "Facile 6 km", dom: "Lungo 14 km a 6:00"}],
+[10, 44, 0, {mar: "5 x 1 km a 4:00-4:05, rec 2'", mer: "Palestra: Forza A", gio: "Facile 9 km", ven: "Palestra: Forza B", sab: "Facile 8 km", dom: "Lungo 17 km a 6:00"}],
+[11, 44, 0, {mar: "3 x (2,6 km a 4:10-4:15 + 400 m a 6:00)", mer: "Palestra: Forza A", gio: "Facile 9 km + 6 allunghi", ven: "Palestra: Forza B", sab: "Facile 6 km", dom: "Lungo 16 km a 6:00"}],
+[12, 31, 1, {lun: "Palestra: Forza A, 2 serie", mar: "Facile 6 km", gio: "TEST 5 km a tutta, obiettivo 19:30", sab: "Facile 6 km", dom: "Lungo 10 km facile"}],
+[13, 44, 0, {mar: "3 x 2 km al passo gara, rec 2'", mer: "Palestra: Forza A", gio: "Facile 9 km + 6 allunghi", ven: "Palestra: Forza B", sab: "Facile 8 km", dom: "Lungo 16 km a 6:00"}],
+[14, 41, 0, {mar: "5 x 1 km al passo gara, rec 90 sec", mer: "Palestra: Forza A", gio: "Facile 9 km", ven: "Palestra: Forza B", sab: "Facile 8 km", dom: "Lungo 14 km a 6:00"}],
+[15, 34, 0, {mar: "4 x 1 km al passo gara, rec 2'", mer: "Palestra leggera 20', 2 serie", gio: "Facile 8 km + 6 allunghi", sab: "Facile 6 km", dom: "Lungo 11 km facile"}],
+[16, 28, 0, {mar: "3 x 1 km al passo gara, rec 2'", gio: "Facile 5 km + 4 allunghi", sab: "20' facili + 4 allunghi leggeri", dom: "GARA 10 km"}]
+];
+// le fasi decidono anche la colonna dei pesi della forza: sett. 1-4, 5-9, 10-14 (15-16 leggere)
+const ph23 = n => n <= 4 ? 'Base e velocità' : n <= 9 ? 'Soglia' : n <= 14 ? 'Specifica' : 'Rifinitura';
+function day23(x) {
+  if (!x) return {t: R, fa: '', fb: ''};
+  if (/^Palestra/i.test(x)) { const n = x.replace(/^Palestra:\s*/i, ''); return /Forza B/.test(n) ? {t: R, fa: '', fb: n} : {t: R, fa: n, fb: ''}; }
+  return {t: x, fa: '', fb: ''};
+}
+function plan23(old) {
+  const base = old && old.start === P23START && old.weeks && old.weeks.length >= 4 ? old : originalPlanOld();
+  const weeks = base.weeks.slice(0, 3).map(w => JSON.parse(JSON.stringify(w)));
+  P23.forEach(([n, km, del, D]) => {
+    const days = DK.map((k, i) => { const date = addD(P23START, (n - 1) * 7 + i);
+      // settimana 4: i giorni già passati restano com'erano
+      return n === 4 && date < P23CUT ? JSON.parse(JSON.stringify(base.weeks[3].days[i])) : day23(D[k]); });
+    weeks.push({phase: ph23(n), km, deload: !!del, days});
+  });
+  return {start: P23START, weeks};
+}
+const originalPlan = () => plan23(null);
+const T23 = {
+  ritmi: {head: ['Tipo', 'Passo al km'], rows: [['Facile / rigenerante', '5:45 - 6:10, sotto 155 bpm'], ['Lungo', '5:45 - 6:00'], ['Soglia (attuale)', '4:25 - 4:30'], ['Ripetute 400 m', '3:40 - 3:45'], ['Allunghi', 'progressivi, fino a circa 3:45'], ['Passo gara 10 km', 'si decide dopo il test del 18/02']]},
+  forzaA: {head: ['Esercizio', 'Serie', 'Sett. 1-4', '5-9', '10-14'], rows: [['Affondo bulgaro', '3 x 8 per gamba', '2 x 10 kg', '2 x 12 kg', '2 x 14 kg'], ['Stacco rumeno', '3 x 8', '40 kg', '45 kg', '50 kg'], ['Leg curl a una gamba, lento', 'destra 4 x 8, sinistra 3 x 8', '5 kg', '5-7,5 kg', '7,5-10 kg'], ['Polpacci a una gamba', '3 x 12', '10 kg', '12 kg', '16 kg'], ['Plank', '3 serie', '40 sec', '45 sec', '50 sec'], ['Plank laterale', '3 per lato', '30 sec', '35 sec', '40 sec'], ['Ponte glutei a una gamba', 'destra 4 x 10, sinistra 3 x 10', '10 kg', '15 kg', '20 kg']]},
+  forzaB: {head: ['Esercizio', 'Serie', 'Sett. 1-4', '5-9', '10-14'], rows: [['Leg curl a una gamba, lento', 'destra 3 x 10, sinistra 2 x 10', '5 kg', '5 kg', '5-7,5 kg'], ['Polpacci a una gamba', '3 x 12', '10 kg', '12 kg', '16 kg'], ['Plank', '3 serie', '40 sec', '45 sec', '50 sec'], ['Plank laterale', '3 per lato', '30 sec', '35 sec', '40 sec'], ['Camminata con elastico', '3 x 12 per lato', 'leggero', 'medio', 'forte'], ['Tibiale al muro', '3 serie', '15 rip', '18 rip', '20 rip']]},
+  scarpe: {head: ['Scarpa', 'Quando', 'Km al 23/12'], rows: [['Nimbus 26', 'facili, lunghi, allunghi', 'oltre 800, da sostituire'], ['Novablast 5', 'soglia, giri da 2,6 km, corsa del sabato', 'oltre 350'], ['Magic Speed 4', '400 m, 1 km, passo gara, test, gara', '107']]},
+  trag: {head: ['Quando', 'Passo', '10 km in'], rows: [['fine gennaio', '4:17', '42:50'], ['18 febbraio', '4:10', '41:40'], ['metà marzo', '4:01', '40:10']]}
+};
+const X23 = {
+  note: "Situazione al 23/12/2026: soglia 4:27 al km a 182 bpm, VO2 Max 54,9, previsione 10 km 4:27 al km (44:30).\nTraguardi della previsione 10 km: fine gennaio 4:17 al km, 18 febbraio 4:10, metà marzo 4:01.\nTest dei 5 km giovedì 18/02/2027, obiettivo 19:30: il passo gara si decide dopo il test.\nI giorni non indicati sono riposo.\nOgni seduta forte: 2 km facili prima e 2 km dopo.\nUna sola seduta forte a settimana; se manca tempo si salta il sabato o la Forza B.\nTapis roulant solo come riserva, massimo 30 minuti.",
+  gamba: "🟢 Verde: nessun fastidio, piano normale.\n🟡 Giallo: fino a 3 su 10 e passa entro il giorno dopo: solo corse facili.\n🔴 Rosso: aumenta, cambia la corsa o resta il giorno dopo: stop e visita.\nPer ora niente corsa sotto 3:40 al km.\nRiscaldamento lento 10-15 minuti, recuperi camminando.\nLeg curl: 3 secondi in discesa, prima la destra; test dx/sx ogni 4 settimane.",
+  forza: "Scarico (sett. 4, 8, 12): 2 serie. Settimana 15: palestra leggera 20', 2 serie. Settimana della gara: niente forza. Leg curl: 3 secondi in discesa, prima la destra; test destra/sinistra ogni 4 settimane (il primo nella settimana 5). Peso giusto: 2 ripetizioni di riserva all'ultima serie. Mai gambe pesanti nei 2 giorni prima di una gara o di un test.",
+  gara: "Obiettivo: sotto 40:00 (4:00 al km) domenica 21/03/2027. Il passo gara si decide dopo il test dei 5 km del 18/02 (obiettivo 19:30). Colazione 3 ore prima, riscaldamento 15 minuti facili + 4 allunghi."
+};
+// corse dal 2/12 al 22/12: [data, km, tempo, battiti, nota]
+const R23 = [['2026-12-02', 8.46, '54:54', 148, 'Facile'], ['2026-12-03', 7.73, '44:01', 151, '6 x 400 m'], ['2026-12-07', 14.03, '1:21:48', 162, 'Medio 10 km + risc. e defat.'],
+  ['2026-12-09', 4.61, '32:35', 141, 'Recupero'], ['2026-12-11', 6.37, '35:59', 164, '7 x 400 m'], ['2026-12-12', 6.44, '35:20', 153, 'Facile'], ['2026-12-15', 11.73, '1:11:56', 136, 'Facile'],
+  ['2026-12-15', 1.63, '13:36', 148, '6 allunghi da 100 m'], ['2026-12-16', 7.55, '42:28', 159, '8 x 400 m, media 3:26'], ['2026-12-21', 15.03, '1:16:13', 166, 'Lungo medio, finale a 4:43'], ['2026-12-22', 5.31, '38:01', 139, 'Recupero']];
+const BK23 = 'matt-run-backup-20261223';
+function apply23() {
+  S.plan = plan23(S.plan);
+  S.goal = {dist: 10, sec: 2400, label: '10 km sotto i 40 minuti'};
+  for (const k of Object.keys(T23)) S.tables[k] = JSON.parse(JSON.stringify(T23[k]));
+  Object.assign(S.text, X23);
+  S.profile.threshold = '4:27 al km a 182 bpm';
+  const dr = S.tables.dieta && S.tables.dieta.rows; if (dr && dr[1]) dr[1][0] = 'Palestra';
+  if (!S.judged) S.judged = {};
+  let added = 0;
+  R23.forEach(([date, km, tm, hr, note]) => {
+    if (S.runs.some(x => x.date === date && Math.abs(x.km - km) < 0.15)) return; // già salvata: niente doppioni
+    const sec = timeP(tm), id = 'run_' + date.replace(/-/g, '') + '_' + Math.round(km * 100) + '_' + Math.round(sec);
+    if (addRun({id, date, km, sec, hr, note, src: 'manuale'})) { added++; S.judged[id] = 1; }
+  });
+  S.runs.sort((a, b) => a.date.localeCompare(b.date));
+  return added;
+}
+
 // Lee-Sport Isotonic Energy Plus: per 100 g 374 kcal, 92 g carboidrati (37 g zuccheri), 0 grassi, 0 proteine, sodio 750 mg
 const ISO_DRINK = 'Isotonic Energy Plus (Lee-Sport) · 150 kcal, 300 mg sodio';
 function defaults() {
   return {
     v: 2,
     cal: {after: 45, before: 45, warm: 30},
-    profile: {name: 'Matt', birth: '', height: '', sex: 'M', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:30 al km a 180 bpm'},
+    profile: {name: 'Matt', birth: '', height: '', sex: 'M', weight: '', targetWeight: '78', refLabel: 'Mezza maratona', refKm: 21.0975, refSec: 5220, threshold: '4:27 al km a 182 bpm'},
     goal: {dist: 10, sec: 2400, label: '10 km sotto i 40 minuti'},
     plan: originalPlan(),
     tables: {
-      ritmi: {head: ['Tipo', 'Passo al km'], rows: [['Facile / rigenerante','5:30 - 5:50'],['Lungo','5:15 - 5:30, finale più veloce'],['Medio / progressivo','4:40 - 4:50'],['Soglia (obiettivo finale)','4:10 - 4:20'],['Passo gara 10 km','3:55'],['Ripetute veloci 400-1000 m','3:40 - 3:50'],['Allunghi / ripetute corte','3:30']]},
-      forzaA: {head: ['Esercizio','Serie','Sett. 1-4','5-9','10-14'], rows: [['Affondo bulgaro','3 x 8 per gamba','2 x 10 kg','2 x 12 kg','2 x 14 kg'],['Stacco rumeno','3 x 8','40 kg (o 2 x 16)','45 kg (o 2 x 18)','50 kg (o 2 x 20)'],['Step-up','3 x 8 per gamba','2 x 8 kg','2 x 10 kg','2 x 12 kg'],['Polpacci a una gamba','3 x 12 per gamba','10 kg','12 kg','16 kg'],['Plank','3 serie','40 sec','45 sec','50 sec'],['Plank laterale','3 serie per lato','30 sec','35 sec','40 sec'],['Ponte glutei a una gamba','3 x 10 per gamba','10 kg','15 kg','20 kg']]},
-      forzaB: {head: ['Esercizio','Serie','Sett. 1-4','5-9','10-14'], rows: [['Affondo bulgaro','2 x 8 per gamba','2 x 8 kg','2 x 10 kg','2 x 10 kg'],['Polpacci a una gamba','3 x 12 per gamba','10 kg','12 kg','16 kg'],['Plank','3 serie','40 sec','45 sec','50 sec'],['Plank laterale','3 serie per lato','30 sec','35 sec','40 sec'],['Camminata con elastico','3 x 12 passi per lato','elastico leggero','elastico medio','elastico forte'],['Tibiale al muro','3 serie','15 rip','18 rip','20 rip']]},
-      dieta: {fixed: true, head: ['Giorno','Proteine','Carbo','Grassi'], rows: [['Riposo','135','275','95'],['Solo Forza B','135','300','95'],['Facile','135','415','95'],['Qualità','135','450','95'],['Qualità + Forza A','135','500','95'],['Lungo','135','540','95'],['Gara: colazione 3 h prima','15','85','10'],['Gara: dopo, entro 1 h','25','80','5']]},
+      ...JSON.parse(JSON.stringify(T23)),
+      dieta: {fixed: true, head: ['Giorno','Proteine','Carbo','Grassi'], rows: [['Riposo','135','275','95'],['Palestra','135','300','95'],['Facile','135','415','95'],['Qualità','135','450','95'],['Qualità + Forza A','135','500','95'],['Lungo','135','540','95'],['Gara: colazione 3 h prima','15','85','10'],['Gara: dopo, entro 1 h','25','80','5']]},
       gara: {head: ['Km','Passo'], rows: [['1','3:58-4:00, partenza controllata'],['2-8','3:55-3:56, costante'],['9','3:50-3:52, inizi a stringere'],['10','3:40-3:45 o meglio, volata negli ultimi 300-400 m']]}
     },
+    mig: 0,
     text: {
+      gamba: X23.gamba,
       dieta: "Per salire piano verso 78 kg, circa 0,2-0,25 kg a settimana. Pesati 1-2 volte a settimana a digiuno: sopra 0,3 kg a settimana togli 40 g di carboidrati, se dopo 3 settimane non sali aggiungine 40 g. Nelle settimane di scarico togli 50 g di carboidrati nei giorni di corsa. Dopo qualità e lungo: 25-30 g di proteine con 60-80 g di carboidrati entro 1 ora.",
       gara: "Chiusura prevista tra 39:00 e 39:30. Usa il passo del giro sul Garmin con avviso tra 3:50 e 4:00. Se al km 5 sei oltre 19:50, non rincorrere: tieni il ritmo e valuta dal km 7. Colazione 3 ore prima, riscaldamento 15 minuti facili + 4 allunghi.",
       forza: "Scarico (sett. 4, 8, 12): 2 serie. Penultima settimana: 2 serie con carichi -30%. Settimana della gara: niente forza. Peso giusto: 2 ripetizioni di riserva all'ultima serie. Mai gambe pesanti nei 2 giorni prima di una gara o di un test.",
@@ -121,6 +195,13 @@ try { const k = JSON.parse(localStorage.getItem('matt-run-icu') || 'null'); if (
 if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
 (S.pasti.fixed || []).forEach(x => { if (/prodotto da definire/.test(x.n)) Object.assign(x, {n: ISO_DRINK, q: '40 g in 500 ml', p: 0, c: 36.8, f: 0}); });
 if (S.pasti.fixed && !S.pasti.fixed.some(x => x.long)) S.pasti.fixed.push({m: 'Durante il lungo', n: 'Isotonic Energy Plus (Lee-Sport) · 187 kcal, 375 mg sodio', q: '50 g in borraccia', p: 0, c: 46, f: 0, run: true, long: true});
+// aggiornamento del 23/12: prima una copia di sicurezza di tutti i dati, poi piano, ritmi, forza, scarpe e corse nuove
+if ((S.mig || 0) < 1) {
+  let had = null; try { had = localStorage.getItem(LS); if (had && !localStorage.getItem(BK23)) localStorage.setItem(BK23, had); } catch (e) {}
+  if (had) S.archive.push({plan: S.plan, goal: S.goal, ritmi: S.tables.ritmi, gara: S.tables.gara, at: today()});
+  const n = apply23(); S.mig = 1; save();
+  if (had) setTimeout(() => toast(`Piano aggiornato al 23/12${n ? ` · ${n} corse aggiunte` : ''}. Copia dei dati di prima salvata in Impostazioni › Backup`, 6000), 900);
+}
 const view = {tab: 'oggi', wk: null, prefill: null, edit: null, gen: null, syncing: false};
 
 function load() {
@@ -380,20 +461,38 @@ function dayIcons(d, cls = '') {
   return (d.rest ? '' : ico('run', cls)) + (d.fa || d.fb ? ico('lift', cls) : '');
 }
 
+
+/* ---------------- scarpa consigliata per ogni seduta ---------------- */
+const hasAll = t => /allunghi/i.test(t || '') && !/senza allunghi/i.test(t || '');
+const restTxt = d => d.t && d.t.trim() !== R ? d.t : 'Riposo';
+function shoeFor(date, t) {
+  if (!t || isRest(t) && !/\d+ km/.test(t)) return null;
+  const rows = (S.tables.scarpe || {}).rows || []; if (!rows.length) return null;
+  const sab = (parseD(date).getDay() + 6) % 7 === 5;
+  const kind = /GARA|TEST|passo gara|\d+ x (400 m|1 km)/i.test(t) ? 'veloce' : /2,6 km|\d+ x 2 km|soglia|Tempo run/i.test(t) ? 'soglia' : sab ? 'sabato' : 'facile';
+  const re = {veloce: /gara|test|400/i, soglia: /soglia/i, sabato: /sabato/i, facile: /facil|lungh/i}[kind];
+  const r = rows.find(x => re.test(x[1])) || rows[{veloce: 2, soglia: 1, sabato: 1, facile: 0}[kind]] || rows[0];
+  return {name: r[0], old: /sostitu/i.test(r[2] || '')};
+}
+function shoeLine(date, t) {
+  const x = shoeFor(date, t); if (!x) return '';
+  return `<div class="shoe">👟 ${esc(x.name)}${x.old ? ' <span class="small muted">· da sostituire</span>' : ''}</div>`;
+}
+
 /* ---------------- ritmo al km per ogni seduta ---------------- */
 function ritmo(re) { const r = S.tables.ritmi.rows.find(x => re.test(x[0])); return r ? String(r[1]).split(',')[0].trim() : ''; }
 function paceGuide(t) {
   if (!t || isRest(t)) return '';
-  const out = [], P = [...t.matchAll(/(?:a|in) (\d:\d{2})/g)].map(m => m[1]);
+  const out = [], P = [...t.matchAll(/(?:a|in) (\d:\d{2}(?:-\d:\d{2})?)/g)].map(m => m[1]);
   if (/GARA/.test(t)) out.push('gara ' + (P[P.length - 1] || ritmo(/passo gara/i)));
-  else if (/\d+ x /.test(t)) { if (P[0]) out.push('ripetute ' + P[0]); out.push('recupero trotto lento'); }
+  else if (/\d+ x /.test(t)) { if (P[0]) out.push((/2,6 km/.test(t) ? 'giri ' : 'ripetute ') + P[0]); else if (/passo gara/i.test(t)) out.push('passo gara: ' + ritmo(/passo gara/i)); out.push(/2,6 km/.test(t) ? '400 m lenti a ' + (P[1] || '6:00') : 'recupero camminando'); }
   else if (/Tempo run|continui/i.test(t)) out.push('soglia ' + (P[0] || ritmo(/soglia/i)));
   else if (/TEST/.test(t)) out.push('a tutta');
-  else if (/^Lungo/i.test(t)) { out.push('lungo ' + ritmo(/lungo/i)); if (P[0]) out.push('finale ' + P[0]); }
+  else if (/^Lungo/i.test(t)) { out.push('lungo ' + ritmo(/lungo/i)); if (P[0] && !/^Lungo \d+ km a \d/i.test(t)) out.push('finale ' + P[0]); }
   else if (/^Medio/i.test(t)) { out.push('facile ' + ritmo(/facile/i)); if (P[0]) out.push('finale ' + P[0]); }
   else if (/facil/i.test(t)) out.push('facile ' + ritmo(/facile/i));
-  if (/allunghi/i.test(t)) out.push('allunghi ' + ritmo(/allunghi/i));
-  if (/Risc/i.test(t) || /\d+ x /.test(t) && !/GARA/.test(t)) out.push('riscaldamento ' + ritmo(/facile/i));
+  if (hasAll(t)) out.push('allunghi ' + ritmo(/allunghi/i));
+  if (/Risc/i.test(t) || /\d+ x /.test(t) && !/GARA/.test(t)) out.push('2 km facili prima e dopo');
   const txt = out.filter(x => !/ $/.test(x)).map(x => /\d:\d{2}$/.test(x) ? x.replace(/ - /g, '-') + '/km' : x).join(' · ');
   return txt ? `<div class="pace">⏱ ${esc(txt)}</div>` : '';
 }
@@ -542,9 +641,9 @@ function scaleFrom10(t10, km) {
   // tempo Garmin alla distanza km (interpolato), riportato al tuo 10 km attuale
   return t10 * (g1 * Math.pow(km / d1, e)) / 2699;
 }
-// taratura sul Garmin: il 15/12/2026 il Garmin prevedeva 44:59 sui 10 km. L'app confronta la sua stima di quel giorno
+// taratura sul Garmin: il 23/12/2026 il Garmin prevedeva 44:30 sui 10 km (4:27 al km). L'app confronta la sua stima di quel giorno
 // e corregge tutte le previsioni con lo stesso fattore; da lì in poi seguono da sole soglia, test e gare
-const GCAL = {date: '2026-12-15', t10: 2699};
+const GCAL = {date: '2026-12-23', t10: 2670};
 function calK() {
   const key = Object.keys(S.thrHist || {}).length + '|' + S.runs.length + '|' + Object.keys(S.well).length + '|' + S.profile.birth;
   if (calK.key === key) return calK.k;
@@ -747,24 +846,28 @@ function topTiles() {
 }
 /* ---------------- pagina del giorno: corsa e forza separate ---------------- */
 function runSteps(t) {
-  const fac = ritmo(/facile/i), P = [...t.matchAll(/(?:a|in) (\d:\d{2})/g)].map(m => m[1]), km = +(t.match(/(\d+(?:[.,]\d+)?) km/) || [])[1] || 0;
+  const fac = ritmo(/facile/i), PR = '(\\d:\\d{2}(?:-\\d:\\d{2})?)', P = [...t.matchAll(new RegExp('(?:a|in) ' + PR, 'g'))].map(m => m[1]);
+  const km = (t.match(/(\d+(?:[.,]\d+)?(?:-\d+)?) km/) || [])[1] || '';
   const st = (kind, title, what, pace) => ({kind, title, what, pace});
-  const warm = st('w', 'Riscaldamento', '2 km facili + 4 allunghi brevi', fac), cool = st('w', 'Defaticamento', '2 km facili, poi stretching leggero', fac);
+  const warm = st('w', 'Riscaldamento', '2 km facili (10-15 minuti lenti) + 4 allunghi brevi', fac), cool = st('w', 'Defaticamento', '2 km facili, poi stretching leggero', fac);
   let m;
-  if (/GARA/.test(t)) return [st('w', 'Riscaldamento', "15' facili + 4 allunghi, 20-30 minuti prima del via", fac), st('m', 'Gara', t.replace(/^GARA\s*/, ''), P[P.length - 1] || ritmo(/passo gara/i))];
-  if (/TEST/.test(t)) return [warm, st('m', 'Test', t.replace(/\. Risc.*$/, '').replace(/^TEST:\s*/, ''), 'a tutta'), cool];
-  if ((m = t.match(/(\d+) x (\d+(?:[.,]\d+)? ?k?m) a (\d:\d{2})(?:, rec ([^.(]+))?/))) {
-    return [warm, st('m', `${m[1]} ripetute da ${m[2]}`, `Ognuna a ${m[3]}/km${m[4] ? ', recupero ' + m[4].trim() + ' trottando piano' : ''}`, m[3]), cool];
+  if (/GARA/.test(t)) return [st('w', 'Riscaldamento', "15' facili + 4 allunghi, 20-30 minuti prima del via", fac), st('m', 'Gara', t.replace(/^GARA\s*/, '') + ' · sotto 40:00', P[P.length - 1] || ritmo(/passo gara/i))];
+  if (/TEST/.test(t)) return [warm, st('m', 'Test', t.replace(/\. Risc.*$/, '').replace(/^TEST:?\s*/, ''), 'a tutta'), cool];
+  if ((m = t.match(new RegExp('(\\d+) x \\((\\d+(?:[.,]\\d+)? km) a ' + PR + ' \\+ (\\d+ m) a ' + PR + '\\)')))) {
+    return [warm, st('m', `${m[1]} giri da ${m[2]} + ${m[4]}`, `${m[2]} a ritmo soglia, poi ${m[4]} lenti a ${m[5]}/km senza fermarti`, m[3]), cool];
+  }
+  if ((m = t.match(new RegExp('(\\d+) x (\\d+(?:[.,]\\d+)? ?k?m) (?:a ' + PR + '|al passo gara)(?:, rec ([^.(]+))?')))) {
+    return [warm, st('m', `${m[1]} ripetute da ${m[2]}`, `Ognuna ${m[3] ? 'a ' + m[3] + '/km' : 'al passo gara'}${m[4] ? ', recupero ' + m[4].trim() + ' camminando' : ''}`, m[3] || ritmo(/passo gara/i)), cool];
   }
   if ((m = t.match(/Tempo run (\d+) km a (\d:\d{2})/)) || (m = t.match(/(\d+) km continui a (\d:\d{2})/))) return [warm, st('m', `${m[1]} km di fila`, 'Ritmo costante, respiro controllato', m[2]), cool];
   if ((m = t.match(/^(Lungo|Medio) (\d+) km.*ultimi (\d+) a (\d:\d{2})/i))) {
     const tot = +m[2], last = +m[3];
     return [st('e', `${tot - last} km ${m[1].toLowerCase() === 'lungo' ? 'lunghi e tranquilli' : 'facili'}`, 'Ritmo da chiacchierata', m[1].toLowerCase() === 'lungo' ? ritmo(/lungo/i) : fac), st('m', `Ultimi ${last} km`, 'Finale in progressione', m[4])];
   }
-  if (/^Lungo/i.test(t)) return [st('e', `${km} km lunghi e tranquilli`, 'Ritmo da chiacchierata, bevi se serve', ritmo(/lungo/i))];
+  if (/^Lungo/i.test(t)) return [st('e', `${km} km lunghi e tranquilli`, 'Ritmo da chiacchierata, bevi se serve', P[0] || ritmo(/lungo/i))];
   const out = [];
-  if (/facil/i.test(t)) out.push(st('e', km ? `${km} km facili` : t, 'Ritmo da chiacchierata, cuore basso', fac));
-  if (/allunghi/i.test(t)) out.push(st('m', (t.match(/(\d+) allunghi/) || [, 6])[1] + ' allunghi da 100 m', 'Alla fine: accelera fino quasi allo sprint, rilassato, recupero camminando', ritmo(/allunghi/i)));
+  if (/facil/i.test(t)) out.push(st('e', km ? `${km} km facili` : t.replace(/ \+ .*$/, ''), 'Ritmo da chiacchierata, sotto 155 bpm' + (/senza allunghi/i.test(t) ? ', senza allunghi' : ''), P[0] || fac));
+  if (hasAll(t)) out.push(st('m', (t.match(/(\d+) allunghi/) || [, 6])[1] + ' allunghi' + (/tranquill|legger/i.test(t) ? ' tranquilli' : ' da 100 m'), 'Alla fine: progressivi, fino a circa 3:45, rilassato, recupero camminando', ritmo(/allunghi/i)));
   return out.length ? out : [st('m', t, '', P[0] || '')];
 }
 function forzaInfo(d, w) {
@@ -779,12 +882,13 @@ function vDay(date) {
   const d = dayInfo(L.w, L.i), W = S.plan.weeks[L.w];
   let h = `<button class="back" data-act="dback">‹ Indietro</button><h2>${date === today() ? 'Oggi' : date === addD(today(), 1) ? 'Domani' : DAYL[L.i]} <span class="small muted">${fmtLong(date)}</span></h2>
     <p class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(W.phase)}${W.deload ? ' · scarico' : ''}</p>`;
-  if (d.off) return h + `<div class="card restday"><div class="dayico">${dayIcons(d)}</div><div class="session">Giorno di riposo</div><p class="small">Niente allenamento: sonno, idratazione e, se ti va, 10 minuti di mobilità leggera.</p></div>`;
+  if (d.off) return h + `<div class="card restday"><div class="dayico">${dayIcons(d)}</div><div class="session">${d.t.trim() === R ? 'Giorno di riposo' : esc(d.t)}</div>${shoeLine(date, d.t)}<p class="small">Niente allenamento: sonno, idratazione e, se ti va, 10 minuti di mobilità leggera.</p></div>`;
   if (!d.rest) {
     const steps = runSteps(d.t);
-    h += `<div class="card"><div class="sec">${ico('run')}<div><h3>Corsa</h3><div class="small muted">${esc(d.t)}</div></div></div>
+    h += `<div class="card"><div class="sec">${ico('run')}<div><h3>Corsa</h3><div class="small muted">${esc(d.t)}</div></div></div>${shoeLine(date, d.t)}
       <div class="steps2">${steps.map(x => `<div class="step ${x.kind}"><div><b>${esc(x.title)}</b>${x.what ? `<div class="small muted">${esc(x.what)}</div>` : ''}</div>${x.pace ? `<span class="sp">${esc(x.pace)}${/\d:\d{2}$/.test(x.pace) ? '<small>/km</small>' : ''}</span>` : ''}</div>`).join('')}</div>
       ${d.q ? '<p class="small" style="margin-top:8px">Seduta di qualità: arriva riposato e idratato. Se le gambe sono pesanti, tieni il ritmo della settimana prima.</p>' : ''}</div>`;
+    if (S.text.gamba) h += `<details class="card gamba"><summary><b>🦵 Gamba destra: semaforo</b></summary><p class="small" style="white-space:pre-line;margin-top:8px">${esc(S.text.gamba)}</p></details>`;
   }
   const F = forzaInfo(d, L.w);
   if (F) {
@@ -864,10 +968,13 @@ function vDetail(k) {
       <div class="legend"><span><i style="background:var(--acc)"></i>passo al km previsto sui ${distName(km)}</span>${pctTag(pctMonth(C.weeks, C.v, true))}</div>
       <p class="small">${change(vs[0] / km, vs[vs.length - 1] / km, v => Math.round(v) + 's', false, '/km')} · tempo ${dur(vs[vs.length - 1])} · mancano ${vs[vs.length - 1] > goal ? dur(vs[vs.length - 1] - goal) + ' all\'obiettivo' : '0: obiettivo raggiunto! 🎉'}</p></div>`;
   }
+  if (Math.abs(km - 10) < 0.01 && S.tables.trag) { const cur = F ? F.pred(10) / 10 : null;
+    h += `<div class="card"><h3>Traguardi della previsione 10 km</h3>${S.tables.trag.rows.map(r => { const ok = cur && cur <= timeP(r[1]) + 0.5; return `<div class="run"><div><b>${esc(r[0])}</b><div class="small muted">10 km in ${esc(r[2])}</div></div><div class="p ${ok ? 'acc' : ''}">${esc(r[1])}/km${ok ? ' ✓' : ''}</div></div>`; }).join('')}
+      <p class="small muted" style="margin-top:8px">Al 23/12: 4:27 al km. Test dei 5 km il 18/02 (obiettivo 19:30): dopo il test si decide il passo gara.</p></div>`; }
   if (F) { h += `<div class="card"><h3>Tutte le distanze</h3><div class="preds">${opts.map(([k, l]) => `<div><span class="small muted">${l}</span><b>${dur(F.pred(k))}</b><span class="small muted">${fp(F.pred(k) / k)}/km</span></div>`).join('')}</div></div>`;
     h += `<div class="card"><h3>Come è calcolata</h3>${F.M.parts.map(p => `<div class="run"><div><b>${esc(p.label)}</b><div class="small muted">da sola: 10 km in ${dur(timeFor(p.v, 10) * (p.real ? 1 : calK()))}</div></div><div class="p">${Math.round(p.share * 100)}%</div></div>`).join('')}
       <p class="small" style="margin-top:8px">Indice di forma: <b>${F.M.vdot.toFixed(1)}</b> · ${F.M.km4.toFixed(0)} km a settimana nell'ultimo mese · taratura sul Garmin del ${fmtD(GCAL.date)}: ${calK() >= 1 ? '+' : ''}${((calK() - 1) * 100).toFixed(1)}%</p>
-      <p class="small muted">Si aggiorna da sola a ogni sincronizzazione. Il livello è tarato sulle previsioni del tuo Garmin del 15/12 (10 km 44:59); da lì segue in automatico il VO2 Max del Garmin, la soglia (se arriva) e l'efficienza cardiaca delle tue corse continue (passo rispetto ai battiti, le ripetute non contano). Una gara o un test delle ultime 4 settimane è un tempo vero e pesa il 60%. Le altre distanze si ricavano dal 10 km con i rapporti delle tue previsioni Garmin.</p></div>`; }
+      <p class="small muted">Si aggiorna da sola a ogni sincronizzazione. Il livello è tarato sulle previsioni del tuo Garmin del ${fmtD(GCAL.date)} (10 km ${dur(GCAL.t10)}); da lì segue in automatico il VO2 Max del Garmin, la soglia (se arriva) e l'efficienza cardiaca delle tue corse continue (passo rispetto ai battiti, le ripetute non contano). Una gara o un test delle ultime 4 settimane è un tempo vero e pesa il 60%. Le altre distanze si ricavano dal 10 km con i rapporti delle tue previsioni Garmin.</p></div>`; }
   return h;
 }
 
@@ -901,13 +1008,13 @@ function vOggi() {
     const d = dayInfo(L.w, L.i), rs = runsOn(t), m = macros(d);
     const wk = `<div class="small muted">Settimana ${L.w + 1} di ${NW()} · ${esc(S.plan.weeks[L.w].phase)}${S.plan.weeks[L.w].deload ? ' · scarico' : ''}</div>`;
     if (d.off) {
-      h += `<div class="card restday"><div class="dayico">${dayIcons(d)}</div>${wk}<div class="session">Giorno di riposo</div>
+      h += `<div class="card restday"><div class="dayico">${dayIcons(d)}</div>${wk}<div class="session">${d.t.trim() === R ? 'Giorno di riposo' : esc(d.t)}</div>${shoeLine(t, d.t)}
         <p class="small">Oggi si recupera: è qui che il corpo si adatta all'allenamento. Dormi bene, bevi, e se ti va 10 minuti di mobilità leggera.</p>
         <div class="row"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button></div></div>`;
     } else {
       const n = (d.rest ? 0 : 1) + (d.fa || d.fb ? 1 : 0), slot = isSkip(t) ? '' : slotBox(t);
       h += `<div class="card tap ${d.rest ? 'restday' : ''} pr${slot ? 2 : n}" data-act="detail" data-k="day:${t}"><div class="dayico">${dayIcons(d)}</div>${slot}${wk}
-        <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(t)}${strBox(t, d)}
+        <div class="session">${esc(d.rest ? 'Niente corsa oggi' : d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${d.rest ? '' : shoeLine(t, d.t)}${tags(d, true)}${statusChip(t)}${strBox(t, d)}
         ${rs.map(r => `<div class="small runlink" data-act="detail" data-k="act:${esc(r.id)}" style="margin-top:4px">${r.src === 'icu' ? '<span class="chip st">Garmin</span>' : ''}<b>${r.km.toFixed(2)} km</b> in ${dur(r.sec)} · ${pace(r.sec, r.km)} al km${r.hr ? ' · ' + r.hr + ' bpm' : ''}</div>`).join('')}
         ${d.rest ? '' : `<div class="row">${statusBtns(t)}</div>`}
         <div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="mvtomorrow">⇄ Scambia con domani</button></div><div class="more">Tocca per i dettagli ›</div></div>`;
@@ -915,7 +1022,7 @@ function vOggi() {
     const tom = locate(addD(t, 1));
     if (!tom.before && !tom.after) { const dt = dayInfo(tom.w, tom.i);
       const slot2 = slotBox(addD(t, 1));
-      h += `<div class="card tap ${dt.off ? 'restday' : ''}${slot2 ? ' pr2 tom' : ''}" data-act="detail" data-k="day:${addD(t, 1)}">${slot2}<div class="small muted">Domani <span style="float:right">›</span></div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? 'Riposo' : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${paceGuide(dt.rest ? '' : dt.t)}${tags(dt)}</div>`; }
+      h += `<div class="card tap ${dt.off ? 'restday' : ''}${slot2 ? ' pr2 tom' : ''}" data-act="detail" data-k="day:${addD(t, 1)}">${slot2}<div class="small muted">Domani <span style="float:right">›</span></div><div style="font:600 19px var(--disp)">${dayIcons(dt, 'sm')} ${dt.off ? esc(restTxt(dt)) : dt.rest ? 'Niente corsa' : esc(dt.t)}</div>${paceGuide(dt.rest ? '' : dt.t)}${shoeLine(addD(t, 1), dt.t)}${tags(dt)}</div>`; }
     const wr = weekRuns(L.w), k = sumKm(wr), pk = S.plan.weeks[L.w].km;
     h += weekRing(L.w, k, pk);
   }
@@ -930,7 +1037,7 @@ function swapDates(a, b) {
   [da[A.i], db[B.i]] = [db[B.i], da[A.i]]; save();
   toast(`Scambiati: ${DAYL[A.i]} ${fmtD(a)} ⇄ ${DAYL[B.i]} ${fmtD(b)}`, 3500); return true;
 }
-const dayLabel = date => { const L = locate(date); if (L.before || L.after) return ''; const d = dayInfo(L.w, L.i); return d.off ? 'Riposo' : d.rest ? 'Forza' : d.t; };
+const dayLabel = date => { const L = locate(date); if (L.before || L.after) return ''; const d = dayInfo(L.w, L.i); return d.off ? restTxt(d) : d.rest ? 'Forza' : d.t; };
 function vSett() {
   const w = view.wk ?? currentWeek(), t = today(), W = S.plan.weeks[w];
   const k = sumKm(weekRuns(w));
@@ -944,7 +1051,7 @@ function vSett() {
     const slot = date >= t && !isSkip(date) ? slotBox(date) : '';
     h += `<div data-date="${date}" class="lane ${date === t ? 'today' : ''} ${done ? 'done' : ''} ${isSkip(date) ? 'skipped' : ''} ${d.rest ? 'rest' : ''}${slot ? ' hasslot' : ''}">${slot}
       <div class="lh"><span>${DAYL[i]}</span><span class="muted">${fmtD(date)}<span class="draghandle" aria-label="Trascina per spostare">⠿</span></span></div>
-      <div class="lt">${dayIcons(d, 'sm')} ${d.off ? 'Riposo' : d.rest ? 'Niente corsa: solo forza' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${tags(d, true)}${statusChip(date)}${strBox(date, d)}
+      <div class="lt">${dayIcons(d, 'sm')} ${d.off ? esc(restTxt(d)) : d.rest ? 'Niente corsa: solo forza' : esc(d.t)}</div>${paceGuide(d.rest ? '' : d.t)}${shoeLine(date, d.t)}${tags(d, true)}${statusChip(date)}${strBox(date, d)}
       ${rs.length ? `<div class="small runlink" data-act="detail" data-k="act:${esc(rs[rs.length - 1].id)}"><b>${sumKm(rs).toFixed(1)} km</b> a ${pace(rs.reduce((a, r) => a + r.sec, 0), sumKm(rs))} al km${rs.some(r => r.src === 'icu') ? ' · Garmin' : ''}</div>` : ''}
       <div class="rail"><i></i></div>
       <div class="row" style="margin-top:8px">
@@ -961,7 +1068,7 @@ function vPiano() {
     const cur = !L.before && !L.after && w === cw;
     h += `<details class="${cur ? 'cur' : ''}" ${cur ? 'open' : ''}><summary><span><span class="wk-title">Settimana ${w + 1}</span> ${W.deload ? '<span class="chip">Scarico</span>' : ''}<br>${phaseChip(w)}</span><span class="small muted">circa ${W.km} km</span></summary><div class="in">`;
     W.days.forEach((d, i) => {
-      h += `<div class="dline"><b>${DAYN[i]}</b><div>${esc(d.t)}${d.fa ? `<div class="small muted">+ ${esc(d.fa)}</div>` : ''}${d.fb ? `<div class="small muted">${esc(d.fb)}</div>` : ''}</div><button class="edit" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button></div>`;
+      h += `<div class="dline"><b>${DAYN[i]}</b><div>${esc(d.t)}${(() => { const x = shoeFor(addD(S.plan.start, w * 7 + i), d.t); return x ? `<div class="small muted">👟 ${esc(x.name)}</div>` : ''; })()}${d.fa ? `<div class="small muted">+ ${esc(d.fa)}</div>` : ''}${d.fb ? `<div class="small muted">${esc(d.fb)}</div>` : ''}</div><button class="edit" data-act="eday" data-w="${w}" data-i="${i}">Modifica</button></div>`;
     });
     h += `<div class="row"><button class="btn ghost sm" data-act="eweek" data-w="${w}">Modifica settimana</button></div></div></details>`;
   });
@@ -1246,10 +1353,11 @@ function shifts() { // date → {s, e} per i giorni di lavoro, {free:true} per g
 }
 function sessMin(t, forza) { // durata stimata della seduta, in minuti
   t = t || ''; let km = 0;
-  const rep = t.match(/(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(km|m)\b/i);
+  const rep = t.match(/(\d+)\s*x\s*(\d+(?:[.,]\d+)?)\s*(km|m)\b/i), giri = t.match(/(\d+)\s*x\s*\((\d+(?:[.,]\d+)?)\s*km.*?\+\s*(\d+)\s*m/i);
   let recMin = 0;
-  if (rep) { km = +rep[1] * numP(rep[2]) / (rep[3].toLowerCase() === 'm' ? 1000 : 1) + 4;
-    const r = t.match(/rec\s*(\d+)\s*(["']|'')/i); if (r) recMin = (+rep[1] - 1) * (r[2] === "'" ? +r[1] : +r[1] / 60); t = t.replace(/rec\s*\d+\s*["']+/gi, ''); }
+  if (giri) km = +giri[1] * (numP(giri[2]) + +giri[3] / 1000) + 4;
+  else if (rep) { km = +rep[1] * numP(rep[2]) / (rep[3].toLowerCase() === 'm' ? 1000 : 1) + 4;
+    const r = t.match(/rec\s*(\d+)\s*(["']|''|sec)/i); if (r) recMin = (+rep[1] - 1) * (r[2] === "'" ? +r[1] : +r[1] / 60); t = t.replace(/rec\s*\d+\s*(?:["']+|sec)/gi, ''); }
   else { const k = t.match(/(\d+(?:[.,]\d+)?)\s*km/i); if (k) km = numP(k[1]); if (/risc/i.test(t)) km += 4; }
   let min = km * 5.4 + recMin + [...t.matchAll(/(\d+)'/g)].reduce((a, m) => a + +m[1], 0);
   if (/allungh/i.test(t)) min += 5;
@@ -1326,9 +1434,13 @@ function vAltro() {
   h += `<details><summary><span class="wk-title">Installa sul telefono</span></summary><div class="in small">
     <p>In Chrome su Android: apri l'app, tocca i tre puntini › «Installa app» (o «Aggiungi a schermata Home»). Comparirà l'icona rosa di Matt.</p>
     <p>Una volta installata funziona anche offline: scheda e corse salvate restano sempre disponibili. Le corse del Garmin si sincronizzano quando torna la rete.</p></div></details>`;
+  h += `<details ${/^(ritmi|scarpe|forzaA|forzaB|trag)$|^text:(note|gamba|forza)$/.test(view.edit || '') ? 'open' : ''}><summary><span class="wk-title">Ritmi, scarpe, forza e regole</span></summary><div class="in small">
+    <h3>Ritmi</h3>${etable('ritmi')}<h3>Scarpe</h3>${etable('scarpe')}<h3>Gamba destra</h3>${etext('gamba')}<h3>Note del piano</h3>${etext('note')}
+    <h3>Forza A</h3>${etable('forzaA')}<h3>Forza B</h3>${etable('forzaB')}${etext('forza')}</div></details>`;
   h += `<details><summary><span class="wk-title">Backup</span></summary><div class="in small">
     <p>I dati sono salvati solo su questo telefono. Esporta un backup ogni tanto (e prima di cambiare telefono).</p>
     <div class="row"><button class="btn sm" data-act="export">Esporta backup</button><label class="btn ghost sm" style="margin:0;display:inline-flex;align-items:center;color:var(--ink)">Importa backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
+    ${localStorage.getItem(BK23) ? '<p style="margin-top:10px">Prima dell\'aggiornamento del piano del 23/12 l\'app ha salvato una copia di tutti i dati di allora.</p><div class="row"><button class="btn ghost sm" data-act="bk23">Torna ai dati di prima del 23/12</button></div>' : ''}
     <div class="row"><button class="btn danger sm" data-act="reset">Ripristina la scheda originale</button></div></div></details>`;
   return h;
 }
@@ -2119,6 +2231,8 @@ document.addEventListener('click', e => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([calIcs(out)], {type: 'text/calendar'}));
       a.download = 'allenamenti-' + today() + '.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       toast(out.length + ' allenamenti nel file: aprilo e scegli il calendario Allenamenti'); break; }
+    case 'bk23': { const raw = localStorage.getItem(BK23); if (!raw || !confirm('Tornare ai dati di prima del 23/12? Piano, tabelle e corse torneranno com\'erano allora.')) return;
+      try { const j = JSON.parse(raw); j.mig = 1; localStorage.setItem(LS, JSON.stringify(j)); S = load(); toast('Dati di prima del 23/12 ripristinati'); render.force = true; rerender(); } catch (e) { toast('Copia non leggibile'); } break; }
     case 'export': { const blob = new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'}); const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'matt-run-backup-' + today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); break; }
     case 'reset': if (confirm('Ripristinare la scheda originale (10 km sotto i 40)? La scheda attuale verrà archiviata. Le corse restano.')) {

@@ -394,3 +394,9 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:6px 0 4px}
 .lane.droptgt{outline:2px dashed var(--acc);outline-offset:2px}
 body.dragmode{user-select:none;-webkit-user-select:none}
 .lane{-webkit-touch-callout:none}
+
+/* scarpa consigliata e semaforo della gamba */
+.shoe{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.07);font-size:13px;font-weight:600}
+.lane .shoe{font-size:12px;padding:2px 8px}
+details.gamba summary{cursor:pointer;list-style:none}
+details.gamba summary::-webkit-details-marker{display:none}
